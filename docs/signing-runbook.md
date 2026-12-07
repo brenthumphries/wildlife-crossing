@@ -4,6 +4,10 @@ date: 2026-08-10
 status: active
 ---
 
+> **Superseded for v0.2.0 and later by
+> [signing-runbook-v0.2.0.md](signing-runbook-v0.2.0.md).** This file is kept
+> unchanged below for reference. Follow the new one to cut a release.
+
 ## Purpose
 
 How to produce signed release binaries for Wildlife Crossing: a signed and
