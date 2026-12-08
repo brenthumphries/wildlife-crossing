@@ -7,8 +7,8 @@ status: active
 
 # Starting the v0.3.0 sprint
 
-About 90 minutes on the Mac, most of it installs. Do the steps in order.
-Nothing runs until step 9.
+Every step runs on the Mac, in Terminal. About an hour, less if the tools
+below are already installed. Do the steps in order. Nothing runs until step 9.
 
 ## 1. Before anything
 
@@ -17,10 +17,9 @@ Nothing runs until step 9.
       limit stops the run instead of billing you.
 - [ ] Review and merge the pull request that adds this sprint kit into `main`.
 - [ ] **Apply the CI trigger yourself** (the session that wrote this kit couldn't push
-      workflow changes). Either run `git apply docs/plan/sprint/ci-trigger.patch` on
-      the kit's branch and push, or edit `.github/workflows/ci.yml` on GitHub (this
-      works from a phone): under `pull_request:` change `branches: [ main ]` to
-      `branches: [ main, 'release/**' ]` and commit to the kit's branch. It adds `release/**` to `ci.yml`'s
+      workflow changes). On the Mac, in your everyday checkout:
+      `git fetch origin claude/friendly-euler-noucqd && git switch claude/friendly-euler-noucqd`,
+      then `git apply docs/plan/sprint/ci-trigger.patch`, commit with `-s`, and push. It adds `release/**` to `ci.yml`'s
       `pull_request` branches. Without it, item pull requests get no checks and
       `tools/sprint.py land` waits 45 minutes and then refuses to merge every one.
 
