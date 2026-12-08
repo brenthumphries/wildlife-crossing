@@ -1,0 +1,17 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8c040ac..67ab9cd 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -4,7 +4,11 @@ on:
+   push:
+     branches: [ main ]
+   pull_request:
+-    branches: [ main ]
++    # release/** added for the unattended v0.3.0 sprint: item pull requests
++    # target release/v0.3.0 and tools/sprint.py land merges them only once
++    # every check here has passed. Without this trigger they would have no
++    # checks at all. Rulesets still protect main alone.
++    branches: [ main, 'release/**' ]
+   # Manual trigger (V9). Without it the Actions UI shows no "Run workflow"
+   # button, so regenerating an expired build artifact meant `gh run rerun <id>`
+   # against a run that still exists, or pushing a throwaway commit to fire a
