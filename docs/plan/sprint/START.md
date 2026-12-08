@@ -17,16 +17,20 @@ Nothing runs until step 9.
       limit stops the run instead of billing you.
 - [ ] Review and merge the pull request that adds this sprint kit into `main`.
 - [ ] **Apply the CI trigger yourself** (the session that wrote this kit couldn't push
-      workflow changes). On the kit's branch, run `git apply docs/plan/sprint/ci-trigger.patch`,
-      commit, and push before merging. It adds `release/**` to `ci.yml`'s
+      workflow changes). Either run `git apply docs/plan/sprint/ci-trigger.patch` on
+      the kit's branch and push, or edit `.github/workflows/ci.yml` on GitHub (this
+      works from a phone): under `pull_request:` change `branches: [ main ]` to
+      `branches: [ main, 'release/**' ]` and commit to the kit's branch. It adds `release/**` to `ci.yml`'s
       `pull_request` branches. Without it, item pull requests get no checks and
       `tools/sprint.py land` waits 45 minutes and then refuses to merge every one.
 
 ## 2. Install what the sessions need
 
-- [ ] **Godot 4.6.3**, reachable as `godot` on `PATH` (for example
-      `ln -s /Applications/Godot.app/Contents/MacOS/Godot /opt/homebrew/bin/godot`),
-      and its **export templates** (Editor → Manage Export Templates → Download).
+- [ ] **Godot 4.6.3** (already installed): confirm `godot --version` prints
+      4.6.3 from a terminal. If it doesn't, add it to `PATH` (for example
+      `ln -s /Applications/Godot.app/Contents/MacOS/Godot /opt/homebrew/bin/godot`).
+      Confirm its **export templates** are installed (Editor → Manage Export
+      Templates), including iOS and Android.
 - [ ] **Xcode** with an iOS Simulator runtime (Xcode → Settings → Components).
       Open Xcode once to accept the licence.
 - [ ] **Android Studio**: SDK Platform-Tools, Emulator, a recent SDK platform,
