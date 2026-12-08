@@ -27,6 +27,12 @@ MAX_SESSIONS_PER_CALL="${MAX_SESSIONS_PER_CALL:-8}"
 SESSION_TIMEOUT="${SESSION_TIMEOUT:-4h}"
 export SPRINT_HOME SPRINT_RUN=1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/bin:$PATH"
+# launchd starts with a bare environment and reads no shell profile, so the
+# Android SDK and Java 17 that Godot's Android export needs are set here.
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+JAVA_HOME="$(/usr/libexec/java_home -v 17 2>/dev/null || true)"; export JAVA_HOME
 mkdir -p "$STATE" "$LOGS"
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOGS/window.log"; }

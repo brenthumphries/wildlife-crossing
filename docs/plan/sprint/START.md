@@ -25,30 +25,85 @@ below are already installed. Do the steps in order. Nothing runs until step 9.
 
 ## 2. Install what the sessions need
 
-- [ ] **Godot 4.6.3** (already installed): confirm `godot --version` prints
-      4.6.3 from a terminal. If it doesn't, add it to `PATH` (for example
-      `ln -s /Applications/Godot.app/Contents/MacOS/Godot /opt/homebrew/bin/godot`).
-      Confirm its **export templates** are installed (Editor → Manage Export
-      Templates), including iOS and Android.
-- [ ] **Xcode** with an iOS Simulator runtime (Xcode → Settings → Components).
-      Open Xcode once to accept the licence.
-- [ ] **Android Studio**: SDK Platform-Tools, Emulator, a recent SDK platform,
-      **JDK 17**, and one AVD (for example Pixel 7, API 34). Put `adb` and
-      `emulator` on `PATH`. In Godot: Editor Settings → Export → Android, set
-      the SDK and the debug keystore paths.
-- [ ] `brew install coreutils gh` (for `gtimeout`), then `gh auth status` is
-      signed in.
-- [ ] **Blender 5.3 open** with the Blender connector running. `claude mcp list`
-      must show it. If its server name isn't `blender`, edit `mcp__blender` in
-      `docs/plan/sprint/claude-settings.json` to match, in the clone from step 4.
+Checked on 2026-12-08: Godot 4.6.3 with its iOS and Android templates,
+Xcode 26.6 with simulators, Homebrew, coreutils, `gh` and Blender are already
+installed. Missing: Java 17, the Android SDK with an emulator, and a
+Python new enough for the map tools.
+
+**Java 17 and Python 3.12** (Temurin asks for your password):
+
+```
+brew install --cask temurin@17
+brew install python@3.12
+/usr/libexec/java_home -v 17     # prints a path ending in temurin-17.jdk/Contents/Home
+```
+
+**Android SDK, emulator and one phone image**, from the command line (no Android Studio needed):
+
+```
+brew install --cask android-commandlinetools
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+mkdir -p "$ANDROID_HOME"
+yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+sdkmanager --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "platform-tools" "emulator" \
+  "platforms;android-35" "build-tools;35.0.1" "system-images;android-35;google_apis;arm64-v8a"
+"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n wc_phone \
+  -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_7
+```
+
+Item C44 checks these versions against Godot 4.6's Android export page and
+installs anything else it asks for with `sdkmanager`.
+
+**Put them on your shell's PATH** (the scheduler sets the same itself):
+
+```
+cat >> ~/.zprofile <<'ZP'
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export JAVA_HOME="$(/usr/libexec/java_home -v 17 2>/dev/null)"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+ZP
+source ~/.zprofile
+adb version && emulator -list-avds     # should list wc_phone
+```
+
+**Tell Godot where they are.** Open Godot, then Editor → Editor Settings →
+Export → Android:
+
+- *Java SDK Path*: the output of `/usr/libexec/java_home -v 17`.
+- *Android SDK Path*: `/Users/<you>/Library/Android/sdk`.
+- *Debug Keystore*: if empty, create one and point at it:
+
+  ```
+  mkdir -p ~/wildlife-sprint/keys
+  keytool -genkeypair -v -keystore ~/wildlife-sprint/keys/debug.keystore -storepass android \
+    -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Android Debug,O=Android,C=US"
+  ```
+
+  User `androiddebugkey`, password `android`. It's a debug key only, kept outside the repo.
+
+**Blender connector in Claude Code.** Run `claude mcp list | grep -i blender`.
+
+- If it prints a line, note the server name. If it isn't `blender`, edit
+  `mcp__blender` in `docs/plan/sprint/claude-settings.json` in the clone
+  from step 4.
+- If it prints nothing, the connector is set up somewhere else (for example
+  Claude Desktop) but not in Claude Code. If it's in Claude Desktop,
+  `claude mcp add-from-claude-desktop` copies it over. Then check again.
+- Keep Blender open, with the connector's add-on running, for the whole sprint.
 
 ## 3. The geo environment
 
 ```
 mkdir -p ~/wildlife-sprint/{logs,state,cache}
-python3 -m venv ~/wildlife-sprint/venv
+/opt/homebrew/bin/python3.12 -m venv ~/wildlife-sprint/venv
 ~/wildlife-sprint/venv/bin/pip install numpy rasterio pyproj shapely pillow
 ```
+
+The sprint scripts themselves run on macOS's built-in Python 3.9; only the
+map tools need this newer one.
 
 ## 4. The sprint clone and the release branch
 

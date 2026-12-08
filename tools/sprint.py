@@ -296,10 +296,29 @@ def land(plan: dict, item_id: str, pr: int, *, timeout_s: int = 45 * 60, poll_s:
 
 # --- preflight ----------------------------------------------------------------
 
+def sprint_env() -> dict:
+    """The environment tools/sprint_window.sh gives sessions (launchd reads no profile)."""
+    env = dict(os.environ)
+    home = pathlib.Path.home()
+    sdk = env.get("ANDROID_HOME") or str(home / "Library/Android/sdk")
+    env["ANDROID_HOME"] = env["ANDROID_SDK_ROOT"] = sdk
+    extra = [f"{sdk}/platform-tools", f"{sdk}/emulator", f"{sdk}/cmdline-tools/latest/bin",
+             "/opt/homebrew/bin", "/usr/local/bin", str(home / ".local/bin")]
+    env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
+    try:
+        jh = subprocess.run(["/usr/libexec/java_home", "-v", "17"], capture_output=True, text=True, timeout=10)
+        if jh.returncode == 0:
+            env["JAVA_HOME"] = jh.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return env
+
+
 def preflight_checks() -> list[tuple[str, bool, str]]:
+    env = sprint_env()
     def run(cmd: list[str]) -> tuple[bool, str]:
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
             return p.returncode == 0, p.stdout + p.stderr
         except (OSError, subprocess.TimeoutExpired) as exc:
             return False, str(exc)
@@ -312,7 +331,7 @@ def preflight_checks() -> list[tuple[str, bool, str]]:
         ("gh signed in", ["gh", "auth", "status"], ""),
         ("Xcode", ["xcodebuild", "-version"], "Xcode"),
         ("iOS simulator runtime", ["xcrun", "simctl", "list", "devices", "available"], "iPhone"),
-        ("Java 17+", ["java", "-version"], ""),
+        ("Java 17", ["java", "-version"], "17"),
         ("adb", ["adb", "version"], ""),
         ("Android emulator with an AVD", ["emulator", "-list-avds"], ""),
         ("gtimeout (brew coreutils)", ["gtimeout", "--version"], ""),
@@ -328,8 +347,9 @@ def preflight_checks() -> list[tuple[str, bool, str]]:
     tmpl = pathlib.Path.home() / "Library/Application Support/Godot/export_templates/4.6.3.stable"
     out.append(("Godot 4.6.3 export templates", tmpl.is_dir(), str(tmpl)))
     py = sprint_home() / "venv/bin/python"
-    out.append(("geo venv (numpy, rasterio, pyproj)", py.exists() and subprocess.run(
-        [str(py), "-c", "import numpy, rasterio, pyproj"], capture_output=True).returncode == 0, str(py)))
+    out.append(("geo venv, Python 3.10+ (numpy, rasterio, pyproj)", py.exists() and subprocess.run(
+        [str(py), "-c", "import sys, numpy, rasterio, pyproj; assert sys.version_info >= (3, 10)"],
+        capture_output=True).returncode == 0, str(py)))
     free_gb = shutil.disk_usage(str(sprint_home() if sprint_home().exists() else pathlib.Path.home())).free / 1e9
     out.append(("40 GB free disk", free_gb >= 40, f"{free_gb:.0f} GB free"))
     try:
