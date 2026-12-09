@@ -117,17 +117,45 @@ func test_main_still_boots_in_2d_by_default() -> void:
 
 # --- Blender models (C57) ----------------------------------------------------
 
-func test_model_name_picks_the_tile_model_and_skips_special_states() -> void:
+func test_model_name_picks_a_variant_of_the_tile_model_and_skips_seasonal_states() -> void:
 	var world := _fixture_world()
 	var seen := {}
 	for c in world.all_coords():
 		var model := WorldRenderer3D.model_name(world, {}, c)
-		if model != "":
-			seen[model] = true
-			assert_eq(model, "tile_" + world.tile_at(c), "a model is named for its tile id")
-		if world.is_hazardous(c) or world.is_impassable(c) or world.is_frozen(c) or world.is_flooded(c):
-			assert_eq(model, "", "a state-coloured tile keeps its prism")
+		if world.is_frozen(c) or world.is_flooded(c):
+			assert_eq(model, "", "a frozen or flooded tile keeps its state-coloured prism")
+			continue
+		seen[model] = true
+		var id := world.tile_at(c)
+		assert_true(model == "tile_" + id or model == "tile_%s_v2" % id,
+				"a model is named for its tile id (and variant): " + model)
 	assert_gt(seen.size(), 0, "the fixture has at least one tile with a model")
+
+func test_variants_are_stable_and_spread() -> void:
+	var counts := [0, 0]
+	for q in 30:
+		for r in 30:
+			var c := Vector2i(q - 10, r - 10)
+			var v := WorldRenderer3D.variant_index(c, 2)
+			assert_eq(v, WorldRenderer3D.variant_index(c, 2), "a cell's variant never changes")
+			counts[v] += 1
+	assert_gt(counts[0], 300, "both variants are used")
+	assert_gt(counts[1], 300, "both variants are used")
+	assert_eq(WorldRenderer3D.variant_index(Vector2i(3, 4), 1), 0)
+
+func test_every_tile_id_has_a_committed_model() -> void:
+	var file := FileAccess.open("res://data/tiles.json", FileAccess.READ)
+	var ids: Array = []
+	for record: Dictionary in (JSON.parse_string(file.get_as_text()) as Dictionary)["tiles"]:
+		ids.append(record["id"])
+	assert_eq(ids.size(), 19, "tiles.json holds nineteen ids")
+	for id: String in ids:
+		assert_true(WorldRenderer3D.TILE_VARIANTS.has(id), id + " is listed")
+		assert_true(ResourceLoader.exists(WorldRenderer3D.MODEL_DIR + "tile_" + id + ".glb"),
+				id + " has a model")
+		if int(WorldRenderer3D.TILE_VARIANTS[id]) > 1:
+			assert_true(ResourceLoader.exists(WorldRenderer3D.MODEL_DIR + "tile_" + id + "_v2.glb"),
+					id + " has its second variant")
 
 func test_a_covered_forest_tile_under_an_overpass_gets_the_overpass_model() -> void:
 	var world := _fixture_world()
@@ -141,7 +169,12 @@ func test_a_covered_forest_tile_under_an_overpass_gets_the_overpass_model() -> v
 	fail_test("the fixture has no forest tile")
 
 func test_the_committed_models_follow_the_hex_geometry() -> void:
-	for model in ["tile_forest", "tile_grassland", "tile_alpine", "crossing_overpass_forest"]:
+	var names: Array[String] = ["crossing_overpass_forest"]
+	for id: String in WorldRenderer3D.TILE_VARIANTS:
+		names.append("tile_" + id)
+		if int(WorldRenderer3D.TILE_VARIANTS[id]) > 1:
+			names.append("tile_" + id + "_v2")
+	for model in names:
 		var scene := load(WorldRenderer3D.MODEL_DIR + model + ".glb") as PackedScene
 		assert_not_null(scene, model + " imports")
 		var root := scene.instantiate()
@@ -153,3 +186,7 @@ func test_the_committed_models_follow_the_hex_geometry() -> void:
 		assert_almost_eq(box.position.y, -C.HEX_SKIRT, 1e-3, model + ": skirt depth")
 		assert_gt(box.end.y, -1e-3, model + ": the top surface is at the origin or above")
 		assert_almost_eq(box.get_center().x, 0.0, 1e-3, model + ": centred on x")
+		var triangles := 0
+		for surface in mesh.get_surface_count():
+			triangles += (mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		assert_lt(triangles, 251, model + ": within the 250-triangle tile budget")

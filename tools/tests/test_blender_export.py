@@ -27,10 +27,20 @@ class GenerateCommandTest(unittest.TestCase):
     def test_only_flags_are_passed_through(self):
         with mock.patch("subprocess.run") as run:
             run.return_value.stdout = ""
+            run.return_value.returncode = 0
             blender_export.generate("/b", "/out", ["tile_forest", "tile_alpine"])
         cmd = run.call_args[0][0]
         self.assertEqual(cmd.count("--only"), 2)
         self.assertIn("/out", cmd)
+
+    def test_a_failed_blender_run_exits_with_its_output(self):
+        with mock.patch("subprocess.run") as run:
+            run.return_value.stdout = ""
+            run.return_value.stderr = "ValueError: tile_x leaves its hex"
+            run.return_value.returncode = 1
+            with self.assertRaises(SystemExit) as caught:
+                blender_export.generate("/b", "/out", [])
+        self.assertIn("leaves its hex", str(caught.exception))
 
 
 if __name__ == "__main__":

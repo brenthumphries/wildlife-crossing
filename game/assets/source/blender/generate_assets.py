@@ -41,6 +41,26 @@ EARTH = "#7A5A3A"
 EARTH_DARK = "#5A4430"
 MOSS = "#7E9A52"
 FLOWER = "#E3B94F"
+WATER_DEEP = "#2B5A72"
+WATER_SHALLOW = "#6FB3B8"
+WETLAND = "#9CA84E"
+# Derived tones, listed in art-direction section 2 (3D derived tones).
+SAGE = "#9BA37E"
+SAGE_DARK = "#7C8663"
+BOREAL_GROUND = "#3C5E40"
+ASPHALT = "#6B6C74"
+ROAD_LINE = "#E3B94F"
+GRAVEL = "#A39A88"
+TIMBER = "#8A6A44"
+RAIL_STEEL = "#8D8F96"
+URBAN_GROUND = "#9A968C"
+WALL_LIGHT = "#CDBFA3"
+ROOF_RED = "#A9553A"
+SAND = "#CFC596"
+OLD_GROWTH_GROUND = "#3E6244"
+ALPINE_GROUND = "#7D818A"
+RIVER_WATER = "#4F96A6"
+LAKE_WATER = "#3F7D98"
 
 
 def srgb_to_linear(c):
@@ -90,7 +110,7 @@ class Builder:
         bottom = hex_corners(HEX_RADIUS, -HEX_SKIRT)
         self.cap(top, top_colour)
         self.ring_wall(bottom, top, EARTH)
-        self.cap(bottom, EARTH_DARK, up=False)
+        # No bottom cap: the renderer's earth prism closes the underside and it is never seen.
 
     def cone(self, cx, cy, z, radius, height, sides, hex_code, twist=0.0):
         ring = [(cx + math.cos(twist + math.tau * k / sides) * radius,
@@ -98,7 +118,6 @@ class Builder:
         apex = (cx, cy, z + height)
         for k in range(sides):
             self.face([ring[k], ring[(k + 1) % sides], apex], hex_code)
-        self.cap(ring, hex_code, up=False)
 
     def column(self, cx, cy, z, radius, height, sides, hex_code):
         lower = [(cx + math.cos(math.tau * k / sides) * radius,
@@ -127,7 +146,40 @@ class Builder:
         self.ring_wall(base, top, hex_code)
         self.cap(top, cap_code or hex_code)
 
+    def box(self, cx, cy, z, sx, sy, sz, hex_code, top_code=None):
+        """An axis-aligned box standing on z, with no bottom face (10 triangles)."""
+        x0, x1, y0, y1 = cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2
+        z1 = z + sz
+        self.face([(x0, y0, z), (x1, y0, z), (x1, y0, z1), (x0, y0, z1)], hex_code)
+        self.face([(x1, y0, z), (x1, y1, z), (x1, y1, z1), (x1, y0, z1)], hex_code)
+        self.face([(x1, y1, z), (x0, y1, z), (x0, y1, z1), (x1, y1, z1)], hex_code)
+        self.face([(x0, y1, z), (x0, y0, z), (x0, y0, z1), (x0, y1, z1)], hex_code)
+        self.face([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], top_code or hex_code)
+
+    def house(self, cx, cy, z, sx, sy, wall_h, roof_h, wall_code, roof_code):
+        """A box with a pyramid roof (12 triangles)."""
+        x0, x1, y0, y1 = cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2
+        z1 = z + wall_h
+        self.face([(x0, y0, z), (x1, y0, z), (x1, y0, z1), (x0, y0, z1)], wall_code)
+        self.face([(x1, y0, z), (x1, y1, z), (x1, y1, z1), (x1, y0, z1)], wall_code)
+        self.face([(x1, y1, z), (x0, y1, z), (x0, y1, z1), (x1, y1, z1)], wall_code)
+        self.face([(x0, y1, z), (x0, y0, z), (x0, y0, z1), (x0, y1, z1)], wall_code)
+        apex = (cx, cy, z1 + roof_h)
+        corners = [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+        for k in range(4):
+            self.face([corners[k], corners[(k + 1) % 4], apex], roof_code)
+
+    def check_inside_hex(self, name):
+        """Fail the build if any vertex leaves the hex (a decoration would cross a neighbour)."""
+        axes = [(math.cos(math.radians(a)), math.sin(math.radians(a))) for a in (0, 60, 120)]
+        for v in self.bm.verts:
+            reach = max(abs(v.co.x * ax + v.co.y * ay) for ax, ay in axes)
+            if reach > HEX_FLAT_TO_FLAT / 2.0 + 1e-4:
+                raise ValueError("%s leaves its hex at (%.2f, %.2f): %.3f" % (
+                    name, v.co.x, v.co.y, reach))
+
     def to_object(self, name):
+        self.check_inside_hex(name)
         mesh = bpy.data.meshes.new(name)
         self.bm.normal_update()
         self.bm.to_mesh(mesh)
@@ -172,47 +224,261 @@ def scatter(rng, count, min_gap, radius_fraction=DECOR_INSET):
 
 
 # --- assets -----------------------------------------------------------------
+# Natural tiles come in two seeded variants ("" and "_v2") that the renderer picks
+# between per cell, so a stretch of one biome does not repeat visibly.
 
-def build_tile_forest():
-    rng = random.Random(5701)
+def seeded(name, variant):
+    """A per-asset, per-variant rng; the seed is fixed text so reruns are identical."""
+    return random.Random("%s:%d" % (name, variant))
+
+
+def trees(b, rng, count, gap, scale, dark, mid, fraction=DECOR_INSET):
+    # Keep the widest crown (0.30 * scale) inside the hex.
+    fraction = min(fraction, 0.97 - 0.30 * scale[1])
+    for x, y in scatter(rng, count, gap, fraction):
+        b.conifer(x, y, 0.0, rng.uniform(*scale), dark, mid)
+
+
+def tufts(b, rng, count, gap, colour, height=(0.14, 0.30), radius=(0.10, 0.17), sides=5):
+    for x, y in scatter(rng, count, gap):
+        b.cone(x, y, 0.0, rng.uniform(*radius), rng.uniform(*height), sides, colour,
+               twist=rng.uniform(0, 1))
+
+
+def build_forest(v):
+    rng = seeded("forest", v)
     b = Builder()
     b.tile_base(FOREST_MID)
-    for x, y in scatter(rng, 7, 0.46):
-        b.conifer(x, y, 0.0, rng.uniform(0.85, 1.25), FOREST_DEEP, FOREST_MID)
-    return b.to_object("tile_forest")
+    trees(b, rng, 5 - v, 0.5, (1.0, 1.25), FOREST_DEEP, FOREST_MID)
+    if v:
+        for x, y in scatter(rng, 2, 0.6, 0.6):
+            b.rock(rng, x, y, 0.0, 0.12, 0.08, ALPINE_ROCK, MOSS)
+    return b
 
 
-def build_tile_grassland():
-    rng = random.Random(5702)
+def build_forest_edge(v):
+    rng = seeded("forest_edge", v)
+    b = Builder()
+    b.tile_base(MOSS)
+    # Trees on the -x side thinning into grass tufts on the +x side.
+    for x, y in scatter(rng, 3, 0.55, 0.78):
+        x = max(-0.5, -abs(x) - 0.1 if v == 0 else -abs(x) * 0.8 - 0.15)
+        y *= 0.8
+        b.conifer(x, y, 0.0, rng.uniform(0.95, 1.3), FOREST_DEEP, FOREST_MID)
+    for x, y in scatter(rng, 6, 0.4, 0.78):
+        if x > 0.1:
+            b.cone(x, y, 0.0, rng.uniform(0.09, 0.14), rng.uniform(0.12, 0.24), 5, GRASS_TAN,
+                   twist=rng.uniform(0, 1))
+    return b
+
+
+def build_old_growth(v):
+    rng = seeded("old_growth", v)
+    b = Builder()
+    b.tile_base(OLD_GROWTH_GROUND)
+    trees(b, rng, 3, 0.7, (1.4, 1.6), FOREST_DEEP, FOREST_MID)
+    for x, y in scatter(rng, 3, 0.5, 0.7):
+        b.rock(rng, x, y, 0.0, 0.14, 0.07, MOSS, MOSS)
+    return b
+
+
+def build_grassland(v):
+    rng = seeded("grassland", v)
     b = Builder()
     b.tile_base(GRASSLAND)
-    for x, y in scatter(rng, 9, 0.38):
-        b.cone(x, y, 0.0, rng.uniform(0.10, 0.17), rng.uniform(0.14, 0.30), 5, GRASS_TAN,
-               twist=rng.uniform(0, 1))
-    for x, y in scatter(rng, 4, 0.5, 0.65):
+    tufts(b, rng, 8, 0.4, GRASS_TAN, (0.12, 0.26))
+    for x, y in scatter(rng, 3 + v, 0.5, 0.65):
         b.rock(rng, x, y, 0.0, 0.10, 0.06, GRASS_TAN, FLOWER)
-    return b.to_object("tile_grassland")
+    return b
 
 
-def build_tile_alpine():
-    rng = random.Random(5703)
+def build_sagebrush(v):
+    rng = seeded("sagebrush", v)
     b = Builder()
-    b.tile_base(ALPINE_DARK)
-    b.rock(rng, -0.15, 0.05, 0.0, 0.45, 0.55, ALPINE_ROCK, SNOW)
-    # Smaller rocks ring the main boulder at fixed angles so none overlap it or each other.
+    b.tile_base(SAND)
+    for x, y in scatter(rng, 8, 0.42):
+        b.cone(x, y, 0.0, rng.uniform(0.15, 0.24), rng.uniform(0.14, 0.24), 5,
+               SAGE if rng.random() < 0.6 else SAGE_DARK, twist=rng.uniform(0, 1))
+    return b
+
+
+def build_alpine(v):
+    rng = seeded("alpine", v)
+    b = Builder()
+    b.tile_base(ALPINE_GROUND)
+    big = (-0.15, 0.05) if v == 0 else (0.18, -0.08)
+    b.rock(rng, big[0], big[1], 0.0, 0.45, 0.55 if v == 0 else 0.7, ALPINE_ROCK, SNOW)
     for k in range(6):
-        a = math.tau * k / 6 + 0.4
+        a = math.tau * k / 6 + 0.4 + 0.5 * v
         r = rng.uniform(0.62, 0.78)
-        b.rock(rng, math.cos(a) * r - 0.15, math.sin(a) * r * 0.85 + 0.05, 0.0,
+        b.rock(rng, math.cos(a) * r + big[0], math.sin(a) * r * 0.85 + big[1], 0.0,
                rng.uniform(0.12, 0.2), rng.uniform(0.12, 0.3), ALPINE_ROCK, ALPINE_ROCK)
-    return b.to_object("tile_alpine")
+    return b
+
+
+def build_alpine_meadow(v):
+    rng = seeded("alpine_meadow", v)
+    b = Builder()
+    b.tile_base(MOSS)
+    tufts(b, rng, 6, 0.42, GRASSLAND, (0.10, 0.18), (0.09, 0.14))
+    for x, y in scatter(rng, 7, 0.3, 0.7):
+        b.cone(x, y, 0.0, 0.05, 0.10, 4, FLOWER, twist=rng.uniform(0, 1))
+    for x, y in scatter(rng, 2, 0.6, 0.65):
+        b.rock(rng, x, y, 0.0, 0.12, 0.10, ALPINE_ROCK, ALPINE_ROCK)
+    return b
+
+
+def build_subalpine(v):
+    rng = seeded("subalpine", v)
+    b = Builder()
+    b.tile_base(FOREST_MID)
+    trees(b, rng, 5, 0.5, (0.6, 0.85), FOREST_DEEP, FOREST_MID)
+    for x, y in scatter(rng, 2, 0.6, 0.65):
+        b.rock(rng, x, y, 0.0, 0.14, 0.14, ALPINE_ROCK, ALPINE_ROCK)
+    return b
+
+
+def build_alpine_grassland(v):
+    rng = seeded("alpine_grassland", v)
+    b = Builder()
+    b.tile_base(GRASS_TAN)
+    tufts(b, rng, 7, 0.4, GRASSLAND, (0.10, 0.22))
+    for x, y in scatter(rng, 3, 0.55, 0.68):
+        b.rock(rng, x, y, 0.0, 0.15, 0.16, ALPINE_ROCK, SNOW if v else ALPINE_ROCK)
+    return b
+
+
+def build_boreal(v):
+    rng = seeded("boreal", v)
+    b = Builder()
+    b.tile_base(BOREAL_GROUND)
+    for x, y in scatter(rng, 6, 0.4, 0.66):
+        s = rng.uniform(1.0, 1.4)
+        # Spruce: one tall narrow cone on a short trunk.
+        b.column(x, y, 0.0, 0.04 * s, 0.15 * s, 4, EARTH_DARK)
+        b.cone(x, y, 0.12 * s, 0.22 * s, 0.85 * s, 5, FOREST_DEEP, twist=rng.uniform(0, 1))
+    return b
+
+
+def build_wetland(v):
+    rng = seeded("wetland", v)
+    b = Builder()
+    b.tile_base(WETLAND)
+    cx, cy = (0.1, -0.1) if v == 0 else (-0.15, 0.12)
+    pool = [(cx + math.cos(math.tau * k / 6 + 0.3) * rng.uniform(0.4, 0.55),
+             cy + math.sin(math.tau * k / 6 + 0.3) * rng.uniform(0.3, 0.42), 0.015)
+            for k in range(6)]
+    b.cap(pool, WATER_SHALLOW)
+    for x, y in scatter(rng, 14, 0.26, 0.8):
+        if math.hypot(x - cx, y - cy) > 0.55:
+            b.cone(x, y, 0.0, 0.05, rng.uniform(0.28, 0.5), 4, MOSS, twist=rng.uniform(0, 1))
+    return b
+
+
+def build_cliff(v):
+    rng = seeded("cliff", v)
+    b = Builder()
+    b.tile_base(ALPINE_GROUND)
+    # Terraced ledges stepping up across the tile.
+    x0 = -0.4 if v == 0 else 0.4
+    step = 0.4 if v == 0 else -0.4
+    for k, h in enumerate((0.45, 0.85, 1.25)):
+        b.rock(rng, x0 + step * k, 0.15 * (k - 1), 0.0, 0.42 - 0.04 * k, h, ALPINE_ROCK,
+               SNOW if k == 2 else ALPINE_DARK)
+    return b
+
+
+def build_road(v):
+    b = Builder()
+    b.tile_base(ASPHALT)
+    # A gravel verge ring edge and a dashed yellow centre line along x.
+    b.face(hex_corners(HEX_RADIUS * 0.97, 0.01), ASPHALT)
+    for x in (-0.55, 0.0, 0.55):
+        b.face([(x - 0.18, -0.045, 0.02), (x + 0.18, -0.045, 0.02),
+                (x + 0.18, 0.045, 0.02), (x - 0.18, 0.045, 0.02)], ROAD_LINE)
+    return b
+
+
+def build_river(v):
+    rng = seeded("river", v)
+    b = Builder()
+    b.tile_base(WATER_SHALLOW)
+    b.face(hex_corners(HEX_RADIUS * 0.72, 0.012), RIVER_WATER)
+    for x, y in scatter(rng, 3, 0.55, 0.6):
+        b.face([(x - 0.16, y, 0.03), (x, y - 0.03, 0.03), (x + 0.16, y, 0.03),
+                (x, y + 0.03, 0.03)], SNOW)
+    return b
+
+
+def build_lake(v):
+    rng = seeded("lake", v)
+    b = Builder()
+    b.tile_base(WATER_SHALLOW)
+    b.face(hex_corners(HEX_RADIUS * 0.9, 0.0), WATER_SHALLOW)
+    b.face(hex_corners(HEX_RADIUS * 0.7, 0.012), LAKE_WATER)
+    for x, y in scatter(rng, 2, 0.8, 0.5):
+        b.face([(x - 0.2, y, 0.03), (x, y - 0.035, 0.03), (x + 0.2, y, 0.03),
+                (x, y + 0.035, 0.03)], SNOW)
+    return b
+
+
+def build_fence(v):
+    """A structure on grassland: a post-and-rail line crossing the hex along x.
+    C59 owns orienting it to its neighbours; this piece is the east-west line."""
+    b = Builder()
+    b.tile_base(GRASSLAND)
+    for k in range(5):
+        b.box(-0.72 + 0.36 * k, 0.0, 0.0, 0.07, 0.07, 0.42, TIMBER)
+    for z in (0.16, 0.32):
+        b.box(0.0, 0.0, z, 1.58, 0.035, 0.035, TIMBER)
+    return b
+
+
+def build_railway(v):
+    b = Builder()
+    b.tile_base(GRAVEL)
+    b.box(0.0, 0.0, 0.0, 2.0 * 0.96, 0.62, 0.05, GRAVEL, ASPHALT)
+    for k in range(7):
+        b.face([(-0.84 + 0.28 * k - 0.05, -0.36, 0.06), (-0.84 + 0.28 * k + 0.05, -0.36, 0.06),
+                (-0.84 + 0.28 * k + 0.05, 0.36, 0.06), (-0.84 + 0.28 * k - 0.05, 0.36, 0.06)],
+               TIMBER)
+    for y in (-0.2, 0.2):
+        b.box(0.0, y, 0.06, 1.8, 0.05, 0.05, RAIL_STEEL)
+    return b
+
+
+def build_urban(v):
+    rng = seeded("urban", v)
+    b = Builder()
+    b.tile_base(URBAN_GROUND)
+    for x, y in scatter(rng, 4, 0.6, 0.62):
+        w = rng.uniform(0.3, 0.42)
+        b.house(x, y, 0.0, w, rng.uniform(0.3, 0.42), rng.uniform(0.18, 0.34),
+                rng.uniform(0.12, 0.2), WALL_LIGHT, ROOF_RED)
+    return b
+
+
+def build_overpass(v):
+    """The generic overpass tile: a mossy earthen deck over grassland. Overpass is a
+    structure placed on a tile, so the renderer prefers a biome-specific crossing model
+    where one exists (crossing_overpass_forest) and this is the fallback."""
+    rng = seeded("overpass", v)
+    b = Builder()
+    b.tile_base(GRASSLAND)
+    foot = hex_corners(OVERPASS_DECK_RADIUS, 0.0)
+    deck = hex_corners(OVERPASS_DECK_RADIUS * 0.84, OVERPASS_DECK_HEIGHT)
+    b.ring_wall(foot, deck, EARTH)
+    b.cap(deck, MOSS)
+    for x, y in scatter(rng, 5, 0.34, 0.55):
+        b.cone(x, y, OVERPASS_DECK_HEIGHT, 0.1, 0.12, 5, GRASS_TAN, twist=rng.uniform(0, 1))
+    return b
 
 
 OVERPASS_DECK_HEIGHT = 0.5
 OVERPASS_DECK_RADIUS = HEX_RADIUS * 0.96
 
 
-def build_crossing_overpass_forest():
+def build_crossing_overpass_forest(v):
     """A mid-span overpass tile for forest: forest ground, an earthen deck with a
     mossy top, ramp-sloped sides, and saplings and ferns along the deck."""
     rng = random.Random(5704)
@@ -226,15 +492,47 @@ def build_crossing_overpass_forest():
         b.conifer(x, y, OVERPASS_DECK_HEIGHT, rng.uniform(0.5, 0.7), FOREST_DEEP, FOREST_MID)
     for x, y in scatter(rng, 5, 0.34, 0.55):
         b.cone(x, y, OVERPASS_DECK_HEIGHT, 0.1, 0.12, 5, FOREST_MID, twist=rng.uniform(0, 1))
-    return b.to_object("crossing_overpass_forest")
+    return b
 
 
-ASSETS = {
-    "tile_forest": build_tile_forest,
-    "tile_grassland": build_tile_grassland,
-    "tile_alpine": build_tile_alpine,
-    "crossing_overpass_forest": build_crossing_overpass_forest,
+# Every id in game/data/tiles.json, with how many seeded variants it has. A tile with
+# two variants writes tile_<id>.glb and tile_<id>_v2.glb.
+TILES = {
+    "forest": (build_forest, 2),
+    "forest_edge": (build_forest_edge, 2),
+    "old_growth": (build_old_growth, 2),
+    "grassland": (build_grassland, 2),
+    "sagebrush": (build_sagebrush, 2),
+    "alpine": (build_alpine, 2),
+    "alpine_meadow": (build_alpine_meadow, 2),
+    "subalpine": (build_subalpine, 2),
+    "alpine_grassland": (build_alpine_grassland, 2),
+    "boreal": (build_boreal, 2),
+    "wetland": (build_wetland, 2),
+    "cliff": (build_cliff, 2),
+    "road": (build_road, 1),
+    "river": (build_river, 1),
+    "lake": (build_lake, 1),
+    "fence": (build_fence, 1),
+    "railway": (build_railway, 1),
+    "urban": (build_urban, 1),
+    "overpass": (build_overpass, 1),
 }
+
+
+def _asset(name, builder, variant):
+    def make():
+        return builder(variant).to_object(name)
+    return make
+
+
+ASSETS = {}
+for _id, (_builder, _count) in TILES.items():
+    for _v in range(_count):
+        _name = "tile_" + _id + ("_v%d" % (_v + 1) if _v else "")
+        ASSETS[_name] = _asset(_name, _builder, _v)
+ASSETS["crossing_overpass_forest"] = _asset("crossing_overpass_forest",
+                                             build_crossing_overpass_forest, 0)
 
 
 def clear_scene():
