@@ -1,0 +1,45 @@
+id	result	detail
+W01-terrain	pass	4032 tiles
+W02-agents	pass	438 alive, 438 drawn
+W03-river-tiles-in-bow-valley	note	91
+C01-pan	pass	framing changed by a 120 px drag
+C02-zoom	pass	46.0 px -> 69.0 px
+C03-rotate	na	2D has no rotation (3D adds it)
+C04-tilt	na	2D has no tilt (3D adds it)
+C05-picking	pass	10 of 10 span tiles picked back from their screen point
+B01-enter-build-mode	pass	B key path
+B02-click-selects-tiles	pass	3 chosen after 3 taps
+B03-ghost-preview-and-cost	pass	status: Build overpass — 3 tile(s) selected, $15000 — budget $1000000
+B05-hotspot-rings-and-full-span	pass	full span chosen; hotspot rings need a corridor study (O01)
+B06-confirm-builds-crossing	pass	1 new crossing, 10 tiles covered
+B07-cancel	pass	Escape path
+B08-milestone-celebration	pass	first crossing fired the banner; see shot
+O01-hotspot-rings	pass	138 hotspot tiles in build mode
+O02-connectivity-heat	pass	overlay active, 3D heat cells -1
+O03-segment-hover-highlight	pass	10 tiles highlighted
+M01-world-view-opens	pass	mode WORLD
+M02-sub-area-summary-hover	pass	Central Canadian Rockies / 7 segments · 1 existing crossing
+M03-segment-zoom-activates	pass	asked 24 px, measured 24.0 px, mode SEGMENT
+M04-segment-hover-label	pass	10 tiles highlighted, label 'Well connected'
+M05-click-opens-confirm-panel	pass	confirm panel open
+M06-confirm-enters-build-mode	pass	hand-off to build mode
+M07-touch-inspect	pass	long-press shows the label
+M08-exit-restores-camera	pass	mode inactive
+S01-season-spring	pass	terrain look at spring
+S01-season-summer	pass	terrain look at summer
+S01-season-fall	pass	terrain look at fall
+S01-season-winter	pass	terrain look at winter
+U01-time-controls	pass	0.0->0x, 1.0->1x, 2.0->2x, 4.0->4x
+U02-hud-budget-clock-calendar	pass	see HUD in every shot
+U03-toasts	pass	message toast
+U04-info-panel	pass	Info panel over the view
+U05-pause-menu	pass	Menu over the view
+U06-text-size	pass	text larger, body size 31
+U07-credits	pass	credits modal
+U08-signal-chase-minigame	pass	F2 minigame
+U09-snowpack-minigame	pass	F3 minigame
+U10-toolbar	pass	Add crossing and Info
+U11-hint-coach	pass	hint banner over the view
+P01-save-load-round-trip	pass	budget 947000, crossings 1 after F9
+P02-autosave	pass	user://saves/autosave.json
+L01-phone-layout	pass	compact at (2400, 1080)
