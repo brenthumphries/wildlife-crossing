@@ -12,16 +12,14 @@ below are already installed. Do the steps in order. Nothing runs until step 9.
 
 ## 1. Before anything
 
-- [ ] **Cut v0.2.0** (B9) with `docs/signing-runbook.md`. v0.3.0 builds on it.
+- [x] **Cut v0.2.0** (B9) with `docs/signing-runbook.md`. v0.3.0 builds on it.
 - [ ] In your Claude account settings, make sure **extra usage is off**, so a
       limit stops the run instead of billing you.
 - [ ] Review and merge the pull request that adds this sprint kit into `main`.
-- [ ] **Apply the CI trigger yourself** (the session that wrote this kit couldn't push
-      workflow changes). On the Mac, in your everyday checkout:
-      `git fetch origin claude/friendly-euler-noucqd && git switch claude/friendly-euler-noucqd`,
-      then `git apply docs/plan/sprint/ci-trigger.patch`, commit with `-s`, and push. It adds `release/**` to `ci.yml`'s
-      `pull_request` branches. Without it, item pull requests get no checks and
-      `tools/sprint.py land` waits 45 minutes and then refuses to merge every one.
+- [x] **CI trigger applied** (2026-12-08, on the kit branch): `ci.yml` now runs on
+      pull requests into `release/**` as well as `main`. Without it, item pull
+      requests would get no checks and `tools/sprint.py land` would refuse every one.
+      `ci-trigger.patch` is kept for the record.
 
 ## 2. Install what the sessions need
 

@@ -175,7 +175,7 @@ rather stretch the budget, set `SPRINT_MODEL_OVERRIDE=sonnet` in the plist (see 
 | `tools/sprint.py`, `tools/tests/test_sprint.py` | Next item, ledger, landing, preflight |
 | `tools/sprint_window.sh` | One usage window's worth of sessions |
 | `.githooks/pre-push` | Refuses pushes to `main` and tags during the sprint |
-| `docs/plan/sprint/ci-trigger.patch` | Adds `release/**` to CI's pull-request trigger. The product owner applies it (START step 1) |
+| `docs/plan/sprint/ci-trigger.patch` | Adds `release/**` to CI's pull-request trigger. Already applied to `ci.yml` on 2026-12-08; kept for the record |
 
 Written during the sprint: `notes/<ID>.md`, `shots/<ID>/`, `STATUS.md`,
 `mobile-metrics.md`, `3d-parity.md`, `cut.md`, `regression.md`,
