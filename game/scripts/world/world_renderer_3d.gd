@@ -34,6 +34,15 @@ const AMBIENT_COLOR := Color(0.92, 0.88, 0.80)
 const BASE_COLOR := Color("#5A4430")
 const BASE_MARGIN := 2.0
 const AMBIENT_ENERGY := 0.4
+## Where the Blender-built tile and crossing models live (art-direction §11).
+const MODEL_DIR := "res://assets/models/"
+## Tile ids that have a `tile_<id>.glb`, and the crossing model for forest overpass tiles.
+const TILE_MODEL_IDS: Array[String] = ["forest", "grassland", "alpine"]
+const OVERPASS_FOREST_MODEL := "crossing_overpass_forest"
+const OVERPASS_TYPE := "overpass"
+## Under a model the prism still draws, as earth, to close any gap to a lower
+## neighbour. It sits this far below the model's top so the two never z-fight.
+const FILLER_DROP := 0.02
 
 var sim: Simulation
 ## Set by Main exactly as on the 2D renderer, so both can be driven the same
@@ -52,6 +61,10 @@ var tiles: MultiMeshInstance3D
 var agents: MultiMeshInstance3D
 var sun: DirectionalLight3D
 var base: MeshInstance3D
+## One MultiMesh per model in use, by model name ("tile_forest", ...). A tile
+## whose model is missing from `MODEL_DIR` keeps the placeholder prism.
+var _model_nodes: Dictionary = {}
+var _model_meshes: Dictionary = {}
 ## The coordinate each tile instance draws, by instance index.
 var _tile_coords: Array[Vector2i] = []
 ## The world the tiles were built for; a load swaps `sim.world` and the board is rebuilt.
@@ -121,14 +134,93 @@ static func prism_transform(heights: TerrainHeights, c: Vector2i) -> Transform3D
 	return Transform3D(basis, origin)
 
 ## Recolour every tile from the world's current (seasonal) state and the
-## completed crossings.
+## completed crossings, and swap in a model where one applies. A tile with a
+## model keeps its prism underneath as an earth-coloured filler.
 func refresh_colors() -> void:
 	if _built_world == null:
 		return
 	var covered: Dictionary = sim.infrastructure.coverage() if sim.infrastructure != null else {}
 	var mm := tiles.multimesh
+	var by_model: Dictionary = {}
 	for i in _tile_coords.size():
-		mm.set_instance_color(i, tile_fill(_built_world, covered, _tile_coords[i]))
+		var c := _tile_coords[i]
+		var model := model_name(_built_world, covered, c)
+		var mesh := _model_mesh(model) if model != "" else null
+		var xf := prism_transform(terrain, c)
+		if mesh != null:
+			xf.origin.y -= FILLER_DROP
+			mm.set_instance_color(i, BASE_COLOR)
+			if not by_model.has(model):
+				by_model[model] = []
+			by_model[model].append(Transform3D(Basis.IDENTITY,
+					WorldView3D.tile_centre(c) + Vector3(0.0, terrain.top(c), 0.0)))
+		else:
+			mm.set_instance_color(i, tile_fill(_built_world, covered, c))
+		mm.set_instance_transform(i, xf)
+	_apply_model_instances(by_model)
+
+## How many tiles currently draw `model_name_` (0 if none or not loaded).
+func model_instance_count(model_name_: String) -> int:
+	var node: MultiMeshInstance3D = _model_nodes.get(model_name_)
+	return node.multimesh.instance_count if node != null else 0
+
+func _apply_model_instances(by_model: Dictionary) -> void:
+	for model: String in _model_nodes:
+		if not by_model.has(model):
+			_model_nodes[model].multimesh.instance_count = 0
+	for model: String in by_model:
+		var node: MultiMeshInstance3D = _model_nodes.get(model)
+		if node == null:
+			node = MultiMeshInstance3D.new()
+			node.name = "Model_" + model
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = _model_mesh(model)
+			node.multimesh = mm
+			add_child(node)
+			_model_nodes[model] = node
+		var list: Array = by_model[model]
+		node.multimesh.instance_count = list.size()
+		for k in list.size():
+			node.multimesh.set_instance_transform(k, list[k])
+
+## The model that draws tile `c`, or "" for the plain prism. A tile in a special
+## state (impassable, frozen, flooded, hazardous) keeps its state colour, so it
+## gets no model; a covered forest tile under an overpass gets the overpass.
+static func model_name(world: WorldData, covered: Dictionary, c: Vector2i) -> String:
+	if world.is_impassable(c) or world.is_frozen(c) or world.is_flooded(c) or world.is_hazardous(c):
+		return ""
+	if covered.has(c):
+		if covered[c] == OVERPASS_TYPE and world.biome_at(c) == "forest":
+			return OVERPASS_FOREST_MODEL
+		return ""
+	var id := String(world.tile_at(c))
+	return "tile_" + id if id in TILE_MODEL_IDS else ""
+
+## The first mesh in `MODEL_DIR/<name>.glb`, loaded once; null if the file
+## isn't there (a clone that hasn't been imported) so the prism stays.
+func _model_mesh(model: String) -> Mesh:
+	if _model_meshes.has(model):
+		return _model_meshes[model]
+	var mesh: Mesh = null
+	var path := MODEL_DIR + model + ".glb"
+	if ResourceLoader.exists(path):
+		var scene := load(path) as PackedScene
+		if scene != null:
+			var root := scene.instantiate()
+			mesh = _first_mesh(root)
+			root.free()
+	_model_meshes[model] = mesh
+	return mesh
+
+static func _first_mesh(node: Node) -> Mesh:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		return (node as MeshInstance3D).mesh
+	for child in node.get_children():
+		var found := _first_mesh(child)
+		if found != null:
+			return found
+	return null
 
 func tile_count() -> int:
 	return tiles.multimesh.instance_count
