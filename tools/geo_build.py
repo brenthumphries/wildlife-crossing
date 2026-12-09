@@ -17,6 +17,7 @@ import math
 import struct
 import sys
 import tempfile
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -766,6 +767,340 @@ def render_preview(doc, path, px_per_km=12, segments=(), marks=()):
     img.save(path, optimize=True)
 
 
+# --- The corridor-scale world map (C50) ----------------------------------------
+# One coarse grid over the whole corridor for world select: a heightmap and a land
+# cover class per cell, the major rivers and highways as lines, and each sub-area's
+# playable window as an outline. Cells are 6 km, so a window is about 13 x 7 of them.
+CORRIDOR_PATH = REPO / "game" / "data" / "world_map.json"
+CORRIDOR_DATA_VERSION = 1
+CORRIDOR_CENTRE = (54.0, -122.0)      # lat, lon of the laea projection's origin
+CORRIDOR_CELL_KM = 6.0
+CORRIDOR_BUFFER_KM = 200.0            # how far past the sub-area windows' hull the map reaches
+CORRIDOR_SAMPLES = 3                  # samples per cell side (3 x 3 = 9 per cell)
+CORRIDOR_LINE_TOLERANCE = 0.25        # simplify mapped lines to this many cells
+CORRIDOR_OUTLINE_STEPS = 6            # points per window side, so the outline bends with the projection
+CORRIDOR_RIVER_MAX_RANK = {"rivers_lake_centerlines": 9, "rivers_north_america": 10}
+# Cover classes the map stores (the renderer's palette keys on these).
+CV_VOID, CV_SEA, CV_LAKE, CV_SNOW, CV_BARE, CV_FOREST, CV_SCRUB, CV_GRASS, CV_CROP, CV_WET, CV_BUILT = range(11)
+CORRIDOR_COVER_NAMES = ["void", "sea", "lake", "snow", "bare", "forest", "scrub", "grass",
+                        "crop", "wetland", "built"]
+LC_OCEAN = 200
+CORRIDOR_FOREST_SHARE = 0.4          # tree share that makes a cell forest whatever else it holds
+
+
+def encode_u16(values):
+    """Little-endian uint16 bytes of `values` as base64 text (clipped to 0..65535)."""
+    import base64
+    arr = np.clip(np.rint(np.asarray(values, dtype=float)), 0, 65535).astype("<u2")
+    return base64.b64encode(arr.tobytes()).decode("ascii")
+
+
+def encode_u8(values):
+    import base64
+    return base64.b64encode(np.asarray(values, dtype="u1").tobytes()).decode("ascii")
+
+
+def cover_class(shares):
+    """One of the CV_ classes from the share of land-cover samples in a cell
+    (`shares` maps ocean, water, snow, bare, trees, shrub, herb, crop, wet, built)."""
+    if shares["ocean"] >= 0.5:
+        return CV_SEA
+    if shares["water"] >= RULES["lake_water_share"]:
+        return CV_LAKE
+    if shares["snow"] >= 0.4:
+        return CV_SNOW
+    if shares["built"] >= 0.3:
+        return CV_BUILT
+    if shares["trees"] >= CORRIDOR_FOREST_SHARE:
+        return CV_FOREST
+    groups = {CV_FOREST: shares["trees"], CV_SCRUB: shares["shrub"], CV_GRASS: shares["herb"],
+              CV_CROP: shares["crop"], CV_BARE: shares["bare"] + shares["snow"],
+              CV_WET: shares["wet"]}
+    best = max(groups, key=lambda k: (groups[k], -k))
+    return best if groups[best] > 0 else CV_BARE
+
+
+class Corridor:
+    """The corridor grid and the projection tying lon/lat to it. Row 0 is the north edge;
+    a cell's coordinates are (column + 0.5, row + 0.5) at its centre."""
+
+    def __init__(self):
+        lat, lon = CORRIDOR_CENTRE
+        self.crs = CRS.from_proj4(f"+proj=laea +lat_0={lat} +lon_0={lon} +datum=WGS84 +units=m")
+        self.fwd = Transformer.from_crs("EPSG:4326", self.crs, always_xy=True)
+        self.inv = Transformer.from_crs(self.crs, "EPSG:4326", always_xy=True)
+        self.cell = CORRIDOR_CELL_KM * 1000.0
+        self.windows = []                      # (sub_id, Window)
+        for sub_id, (wlat, wlon, note) in sorted(WINDOWS.items()):
+            wo = (load_override(sub_id) or {}).get("window", {})
+            w = Window(wo.get("centre_lat", wlat), wo.get("centre_lon", wlon),
+                       wo.get("cols", GRID_COLS), wo.get("rows", GRID_ROWS))
+            w.id = sub_id
+            self.windows.append((sub_id, w))
+        from shapely.geometry import MultiPoint
+        centres = [self.fwd.transform(w.lon, w.lat) for _, w in self.windows]
+        reach = MultiPoint(centres + [p for _, w in self.windows for p in self.window_corners_xy(w)])
+        self.band = reach.convex_hull.buffer(CORRIDOR_BUFFER_KM * 1000.0)
+        x0, y0, x1, y1 = self.band.bounds
+        self.x0 = math.floor(x0 / self.cell) * self.cell
+        self.y1 = math.ceil(y1 / self.cell) * self.cell
+        self.cols = int(math.ceil((x1 - self.x0) / self.cell))
+        self.rows = int(math.ceil((self.y1 - y0) / self.cell))
+
+    def window_corners_xy(self, w):
+        out = []
+        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            lo, la = w.inv.transform(sx * w.half_w, sy * w.half_h)
+            out.append(self.fwd.transform(lo, la))
+        return out
+
+    def to_cell(self, x, y):
+        """Metres in the corridor projection to cell coordinates (floats)."""
+        return (np.asarray(x) - self.x0) / self.cell, (self.y1 - np.asarray(y)) / self.cell
+
+    def outline(self, w):
+        """The window's footprint as a closed ring of cell coordinates."""
+        corners = [(-w.half_w, -w.half_h), (w.half_w, -w.half_h), (w.half_w, w.half_h),
+                   (-w.half_w, w.half_h)]
+        ring = []
+        for k in range(4):
+            (ax, ay), (bx, by) = corners[k], corners[(k + 1) % 4]
+            for s in range(CORRIDOR_OUTLINE_STEPS):
+                t = s / CORRIDOR_OUTLINE_STEPS
+                lo, la = w.inv.transform(ax + (bx - ax) * t, ay + (by - ay) * t)
+                x, y = self.fwd.transform(lo, la)
+                cx, cy = self.to_cell(x, y)
+                ring.append([round(float(cx), 2), round(float(cy), 2)])
+        return ring
+
+    def sample_points(self):
+        """Lon/lat of every sample point, shape (rows, cols, S*S) each, and the in-band mask."""
+        n = CORRIDOR_SAMPLES
+        offs = (np.arange(n) + 0.5) / n
+        cc, rr = np.meshgrid(np.arange(self.cols), np.arange(self.rows))
+        xs = self.x0 + (cc[..., None, None] + offs[None, None, None, :]) * self.cell
+        ys = self.y1 - (rr[..., None, None] + offs[None, None, :, None]) * self.cell
+        xs, ys = np.broadcast_arrays(xs, ys)
+        lon, lat = self.inv.transform(xs.ravel(), ys.ravel())
+        shape = (self.rows, self.cols, n * n)
+        import shapely
+        inside = shapely.contains_xy(self.band, xs.ravel(), ys.ravel()).reshape(shape)
+        return (np.asarray(lon).reshape(shape), np.asarray(lat).reshape(shape),
+                xs.reshape(shape), ys.reshape(shape), inside)
+
+
+def corridor_elevation(lon, lat):
+    """Elevation (m) at each lon/lat, NaN where there is no tile (sea or off the data).
+    Reads each 1-degree COG tile once, decimated, and indexes it."""
+    out = np.full(lon.shape, np.nan, dtype=np.float32)
+    tile_lat = np.floor(lat).astype(int)
+    tile_lon = np.floor(lon).astype(int)
+    for tl, tn in sorted({(a, b) for a, b in zip(tile_lat.ravel(), tile_lon.ravel())}):
+        f = CACHE / "elevation" / f"Copernicus_DSM_COG_30_N{tl:02d}_00_W{-tn:03d}_00_DEM.tif"
+        if not f.exists():
+            continue
+        with rasterio.open(f) as src:
+            step = 8
+            data = src.read(1, out_shape=(src.height // step, src.width // step),
+                            resampling=rasterio.enums.Resampling.average).astype(np.float32)
+            tf = src.transform * src.transform.scale(src.width / data.shape[1],
+                                                      src.height / data.shape[0])
+        sel = (tile_lat == tl) & (tile_lon == tn)
+        col = np.clip(((lon[sel] - tf.c) / tf.a).astype(int), 0, data.shape[1] - 1)
+        row = np.clip(((lat[sel] - tf.f) / tf.e).astype(int), 0, data.shape[0] - 1)
+        v = data[row, col]
+        v[v < -1000] = np.nan
+        out[sel] = v
+    return out
+
+
+def corridor_landcover(lon, lat):
+    """CGLS-LC100 code at each lon/lat (0 where outside the raster). Read in strips of
+    source rows so the global raster is never held whole."""
+    out = np.zeros(lon.shape, dtype=np.uint8)
+    path = next((CACHE / "landcover").glob("*.tif"))
+    strip = 2048
+    with rasterio.open(path) as src:
+        tf = src.transform
+        row = np.floor((lat - tf.f) / tf.e).astype(int)
+        col = np.floor((lon - tf.c) / tf.a).astype(int)
+        ok = (row >= 0) & (row < src.height) & (col >= 0) & (col < src.width)
+        for r0 in range(int(row[ok].min()) // strip * strip, int(row[ok].max()) + 1, strip):
+            sel = ok & (row >= r0) & (row < r0 + strip)
+            if not sel.any():
+                continue
+            c0, c1 = int(col[sel].min()), int(col[sel].max()) + 1
+            block = src.read(1, window=rasterio.windows.Window(c0, r0, c1 - c0, strip))
+            out[sel] = block[row[sel] - r0, col[sel] - c0]
+    return out
+
+
+def corridor_lakes(xs, ys, inside):
+    """Share of each cell's samples that fall inside a Natural Earth lake polygon."""
+    import shapely
+    hit = np.zeros(xs.shape, dtype=bool)
+    with tempfile.TemporaryDirectory() as tmp:
+        shp = unzip_shp(CACHE / "hydrography/ne_10m_lakes.zip", Path(tmp) / "lakes")
+        attrs = read_dbf(shp.with_suffix(".dbf"))
+        bbox = (-141, 41, -106, 66)
+        for idx, parts in read_shp_lines(shp, bbox):
+            if attrs[idx].get("featurecla") not in ("Lake", "Reservoir"):
+                continue
+            for pts in parts:
+                if len(pts) < 4:
+                    continue
+                px, py = CORRIDOR_PROJ_FWD(pts[:, 0], pts[:, 1])
+                poly = shapely.Polygon(np.column_stack([px, py]))
+                if not poly.is_valid:
+                    poly = poly.buffer(0)
+                x0, y0, x1, y1 = poly.bounds
+                sel = (xs >= x0) & (xs <= x1) & (ys >= y0) & (ys <= y1)
+                if sel.any():
+                    hit[sel] |= shapely.contains_xy(poly, xs[sel], ys[sel])
+    return hit
+
+
+CORRIDOR_PROJ_FWD = None
+
+
+def corridor_lines(cor):
+    """Major rivers and highways as polylines in cell coordinates, simplified."""
+    import shapely
+    lines = {"rivers": [], "roads": []}
+    band_cells = shapely.transform(cor.band, lambda a: np.column_stack(cor.to_cell(a[:, 0], a[:, 1])))
+    bbox = (-141.0, 41.0, -106.0, 66.0)
+    with tempfile.TemporaryDirectory() as tmp:
+        for zname, kind in (("hydrography/ne_10m_rivers_lake_centerlines.zip", "rivers"),
+                            ("hydrography/ne_10m_rivers_north_america.zip", "rivers"),
+                            ("roads/ne_10m_roads.zip", "roads")):
+            shp = unzip_shp(CACHE / zname, Path(tmp) / Path(zname).stem)
+            attrs = read_dbf(shp.with_suffix(".dbf"))
+            stem = Path(zname).stem.replace("ne_10m_", "")
+            for idx, parts in read_shp_lines(shp, bbox):
+                row = attrs[idx]
+                if kind == "roads":
+                    if row.get("type") != "Major Highway":
+                        continue
+                else:
+                    cls = row.get("featurecla", "").strip("\0")
+                    if cls != "River":
+                        continue
+                    if int(row.get("scalerank") or 99) > CORRIDOR_RIVER_MAX_RANK[stem]:
+                        continue
+                for pts in parts:
+                    if len(pts) < 2:
+                        continue
+                    x, y = cor.fwd.transform(pts[:, 0], pts[:, 1])
+                    cx, cy = cor.to_cell(x, y)
+                    line = shapely.LineString(np.column_stack([cx, cy]))
+                    clipped = line.intersection(band_cells)
+                    geoms = getattr(clipped, "geoms", [clipped])
+                    for g in geoms:
+                        if g.geom_type != "LineString" or g.length < 0.5:
+                            continue
+                        g = g.simplify(CORRIDOR_LINE_TOLERANCE)
+                        lines[kind].append([[round(float(a), 2), round(float(b), 2)]
+                                            for a, b in g.coords])
+    return lines
+
+
+def build_corridor():
+    global CORRIDOR_PROJ_FWD
+    cor = Corridor()
+    CORRIDOR_PROJ_FWD = cor.fwd.transform
+    print(f"corridor grid {cor.cols} x {cor.rows} cells of {CORRIDOR_CELL_KM:g} km", file=sys.stderr)
+    lon, lat, xs, ys, inside = cor.sample_points()
+    print("  sampling elevation", file=sys.stderr)
+    elev = corridor_elevation(lon, lat)
+    print("  sampling land cover", file=sys.stderr)
+    lc = corridor_landcover(lon, lat)
+    print("  lakes", file=sys.stderr)
+    lake = corridor_lakes(xs, ys, inside)
+    n = CORRIDOR_SAMPLES ** 2
+
+    def share(mask):
+        return mask.sum(axis=2) / n
+
+    sea_sample = (lc == LC_OCEAN) | (np.isnan(elev) & (lc == 0))
+    shares = {
+        "ocean": share(lc == LC_OCEAN), "water": share((lc == LC_WATER) | lake),
+        "snow": share(lc == LC_SNOW), "bare": share(lc == LC_BARE),
+        "trees": share(np.isin(lc, LC_TREES)), "shrub": share((lc == LC_SHRUB) | (lc == LC_MOSS)),
+        "herb": share(lc == LC_HERB), "crop": share(lc == LC_CROP),
+        "wet": share(lc == LC_WET), "built": share(lc == LC_BUILT),
+    }
+    cover = np.zeros((cor.rows, cor.cols), dtype=np.uint8)
+    for r in range(cor.rows):
+        for c in range(cor.cols):
+            if inside[r, c].sum() < n // 2:
+                continue                                     # outside the band: void
+            cover[r, c] = cover_class({k: v[r, c] for k, v in shares.items()})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)    # all-sea cells have no land sample
+        mean_elev = np.nanmean(np.where(sea_sample, np.nan, elev), axis=2)
+    mean_elev = np.nan_to_num(mean_elev, nan=0.0)
+    mean_elev[(cover == CV_SEA) | (cover == CV_VOID)] = 0.0
+    lines = corridor_lines(cor)
+    doc = {
+        "data_version": CORRIDOR_DATA_VERSION,
+        "projection": {"kind": "laea", "centre_lat": CORRIDOR_CENTRE[0],
+                       "centre_lon": CORRIDOR_CENTRE[1]},
+        "cell_km": CORRIDOR_CELL_KM,
+        "cols": cor.cols, "rows": cor.rows,
+        "cover_classes": CORRIDOR_COVER_NAMES,
+        "elevation_m": encode_u16(mean_elev.ravel()),
+        "cover": encode_u8(cover.ravel()),
+        "sub_areas": [{"id": sid, "outline": cor.outline(w),
+                       "centre": [round(float(v), 2) for v in cor.to_cell(*cor.fwd.transform(w.lon, w.lat))]}
+                      for sid, w in cor.windows],
+        "rivers": lines["rivers"],
+        "roads": lines["roads"],
+    }
+    return doc, mean_elev, cover
+
+
+def write_corridor(doc, path=CORRIDOR_PATH):
+    head = {k: v for k, v in doc.items() if k not in ("sub_areas", "rivers", "roads")}
+    lines = ["{"]
+    for k, v in head.items():
+        lines.append(f'  "{k}": {json.dumps(v)},')
+    lines.append('  "sub_areas": [')
+    lines.append(",\n".join("    " + json.dumps(s, separators=(", ", ": ")) for s in doc["sub_areas"]))
+    lines.append("  ],")
+    for key in ("rivers", "roads"):
+        lines.append(f'  "{key}": [')
+        lines.append(",\n".join("    " + json.dumps(l, separators=(",", ":")) for l in doc[key]))
+        lines.append("  ]" + ("," if key == "rivers" else ""))
+    lines.append("}")
+    path.write_text("\n".join(lines) + "\n")
+
+
+def render_corridor_preview(doc, elev, cover, path, px=4):
+    from PIL import Image, ImageDraw
+    colors = {CV_VOID: (243, 234, 216), CV_SEA: (96, 140, 170), CV_LAKE: (60, 110, 190),
+              CV_SNOW: (236, 238, 242), CV_BARE: (160, 150, 140), CV_FOREST: (60, 110, 62),
+              CV_SCRUB: (150, 160, 100), CV_GRASS: (190, 190, 110), CV_CROP: (210, 200, 130),
+              CV_WET: (96, 150, 140), CV_BUILT: (200, 120, 90)}
+    rows, cols = cover.shape
+    img = Image.new("RGB", (cols * px, rows * px))
+    d = ImageDraw.Draw(img)
+    emax = float(elev.max()) or 1.0
+    for r in range(rows):
+        for c in range(cols):
+            base = colors[int(cover[r, c])]
+            shade = 0.65 + 0.55 * float(elev[r, c]) / emax if cover[r, c] != CV_VOID else 1.0
+            d.rectangle([c * px, r * px, (c + 1) * px - 1, (r + 1) * px - 1],
+                        fill=tuple(min(255, int(v * shade)) for v in base))
+    for line in doc["rivers"]:
+        d.line([(x * px, y * px) for x, y in line], fill=(40, 90, 200), width=1)
+    for line in doc["roads"]:
+        d.line([(x * px, y * px) for x, y in line], fill=(200, 60, 40), width=1)
+    for s in doc["sub_areas"]:
+        d.polygon([(x * px, y * px) for x, y in s["outline"]], outline=(255, 255, 255))
+        d.text((s["centre"][0] * px + 6, s["centre"][1] * px - 4), str(s["id"]), fill=(0, 0, 0))
+    img.save(path, optimize=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", type=int, help="build one sub-area id")
@@ -773,10 +1108,18 @@ def main():
                     default=REPO / "docs" / "plan" / "sprint" / "shots" / "C49")
     ap.add_argument("--stats", action="store_true", help="print tile counts per window")
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--corridor", action="store_true",
+                    help="build only the corridor-scale world map (game/data/world_map.json)")
     ap.add_argument("--report", type=Path,
                     help="write reference-check and segment results as JSON here")
     args = ap.parse_args()
     args.preview_dir.mkdir(parents=True, exist_ok=True)
+    if args.corridor:
+        doc, elev, cover = build_corridor()
+        if not args.no_write:
+            write_corridor(doc)
+        render_corridor_preview(doc, elev, cover, args.preview_dir / "world_map.png")
+        return
     failed = False
     report = {}
     for sub_id, (lat, lon, note) in sorted(WINDOWS.items()):
