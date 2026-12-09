@@ -5,6 +5,8 @@
 ## test-plan §2).
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 var _world: WorldData
 var _graph: ConnectivityGraph
 var _infra: InfrastructureManager
@@ -34,7 +36,7 @@ func before_each() -> void:
 	for s in _load_json("res://data/segments.json")["segments"]:
 		sreg[s["id"]] = s
 	_world = WorldData.new()
-	_world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_7.json"), treg)
+	_world.load_from_dict(WorldData.parse_file(LEGACY_WORLD + "sub_area_7.json"), treg)
 	_graph = ConnectivityGraph.new()
 	_graph.build(_world, bg)
 	_infra = InfrastructureManager.new()
@@ -57,7 +59,7 @@ func _infra_for_sub_area(sa: int) -> InfrastructureManager:
 	for s in _load_json("res://data/segments.json")["segments"]:
 		sreg[s["id"]] = s
 	var world := WorldData.new()
-	world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_%d.json" % sa), treg)
+	world.load_from_dict(WorldData.parse_file(LEGACY_WORLD + "sub_area_%d.json" % sa), treg)
 	var graph := ConnectivityGraph.new()
 	graph.build(world, bg)
 	var infra := InfrastructureManager.new()

@@ -6,6 +6,8 @@
 ## than re-deriving it.
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 var _world: WorldData
 var _graph: ConnectivityGraph
 var _infra: InfrastructureManager
@@ -38,7 +40,7 @@ func _fixture_for_sub_area(sa: int) -> Dictionary:
 	for s in _load_json("res://data/segments.json")["segments"]:
 		sreg[s["id"]] = s
 	var world := WorldData.new()
-	world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_%d.json" % sa), treg)
+	world.load_from_dict(WorldData.parse_file(LEGACY_WORLD + "sub_area_%d.json" % sa), treg)
 	var graph := ConnectivityGraph.new()
 	graph.build(world, bg)
 	var infra := InfrastructureManager.new()

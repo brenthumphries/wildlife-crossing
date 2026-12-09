@@ -2,6 +2,8 @@
 ## their colour. The projection it draws through is tested in world_view_test.
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 const HOTSPOT_AREA := 7
 const HOT_TILE := Vector2i(12, 5)
 const OTHER_HOT_TILE := Vector2i(13, 5)
@@ -25,7 +27,7 @@ func _hotspot_sim() -> Simulation:
 	var sim := Simulation.new()
 	autofree(sim)
 	sim.load_world(HOTSPOT_AREA, { "tiles": tiles, "species": species, "infrastructure": infra,
-		"segments": segs, "biome_groups": _load_json("res://data/biome_groups.json") }, 42)
+		"segments": segs, "biome_groups": _load_json("res://data/biome_groups.json") }, 42, LEGACY_WORLD)
 	return sim
 
 ## Corridor-study hotspot markers: with no information manager, or no study held,

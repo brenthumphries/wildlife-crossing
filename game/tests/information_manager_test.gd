@@ -1,6 +1,8 @@
 ## Tests for InformationManager — purchases, per-product layers, permanence across save and load, locked areas.
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 const AREA := 7
 const OTHER_AREA := 3
 const HOT_TILE := Vector2i(12, 5)
@@ -36,7 +38,7 @@ func _registries() -> Dictionary:
 func before_each() -> void:
 	_sim = Simulation.new()
 	autofree(_sim)
-	_sim.load_world(AREA, _registries(), 42)
+	_sim.load_world(AREA, _registries(), 42, LEGACY_WORLD)
 	_bought = []
 	_sim.information.information_purchased.connect(
 		func(product: String, area_id: String) -> void: _bought.append([product, area_id]))
@@ -60,7 +62,7 @@ func test_purchase_reveals_layer() -> void:
 	for product: String in LAYER_KEYS:
 		var fresh: Simulation = Simulation.new()
 		autofree(fresh)
-		fresh.load_world(AREA, _registries(), 42)
+		fresh.load_world(AREA, _registries(), 42, LEGACY_WORLD)
 		assert_true(fresh.information.purchase(product, AREA), "%s is bought" % product)
 		var revealed: Dictionary = fresh.information.revealed_layers(AREA)
 		assert_eq(revealed.keys(), [product], "%s exposes only its own layer" % product)
@@ -127,7 +129,7 @@ func test_information_is_permanent() -> void:
 	assert_eq(state["information"]["areas_revealed"], ["7"], "areas_revealed lists areas holding any product")
 	var other: Simulation = Simulation.new()
 	autofree(other)
-	other.restore_state(state, _registries(), 42)
+	other.restore_state(state, _registries(), 42, LEGACY_WORLD)
 	assert_true(other.information.holds("habitat_assessment", AREA), "held after a save and load")
 	assert_true(other.information.holds("corridor_study", AREA), "both products")
 	assert_false(other.information.holds("population_survey", AREA), "and only those")
@@ -140,7 +142,7 @@ func test_restore_without_information_buys_nothing() -> void:
 	state.erase("information")
 	var other: Simulation = Simulation.new()
 	autofree(other)
-	other.restore_state(state, _registries(), 42)
+	other.restore_state(state, _registries(), 42, LEGACY_WORLD)
 	assert_true(other.information.products_by_area.is_empty(), "omit-means-default")
 	other.information.restore({ "products_by_area": { "7": ["habitat_assessment", "bogus", "habitat_assessment"], "9": "no" } })
 	assert_eq(other.information.products_by_area, { "7": ["habitat_assessment"] }, "bad entries are skipped")
@@ -154,7 +156,7 @@ func test_locked_sub_area_no_ecological_data() -> void:
 	assert_true(info.revealed_layers(OTHER_AREA).is_empty(), "even a stored purchase exposes nothing for it")
 	var locked: Simulation = Simulation.new()
 	autofree(locked)
-	locked.load_world(AREA, _registries(), 42)
+	locked.load_world(AREA, _registries(), 42, LEGACY_WORLD)
 	locked.information.setup(locked.economy, locked.habitat, locked.graph, locked.population, AREA, false)
 	assert_false(locked.information.purchase("habitat_assessment", AREA), "a locked loaded area cannot be bought for")
 	assert_true(locked.information.layer("habitat_assessment", AREA).is_empty(), "and exposes no layer")

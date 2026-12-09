@@ -1,6 +1,8 @@
 ## Tests for InformationPanel — each layer's before and after text, selection, Enter, and the disabled cases.
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 const AREA := 7
 const HOT_TILE := Vector2i(12, 5)
 
@@ -30,7 +32,7 @@ func before_each() -> void:
 	TextScale.set_step(0)
 	_sim = Simulation.new()
 	autofree(_sim)
-	_sim.load_world(AREA, _registries(), 42)
+	_sim.load_world(AREA, _registries(), 42, LEGACY_WORLD)
 	_panel = InformationPanel.new()
 	autofree(_panel)
 	_panel.setup(_sim.information, _sim.economy, AREA)

@@ -9,6 +9,8 @@ class_name Simulation
 extends Node
 
 # tick cadence (architecture §4): 0.1 s/tick → ~100 ticks/in-game day, 30-day month.
+## Where `load_world` reads its sub-area maps unless told otherwise.
+const WORLD_DIR := "res://data/world/"
 const TICKS_PER_DAY := SimulationConstants.TICKS_PER_DAY
 const TICKS_PER_MONTH := TICKS_PER_DAY * 30
 
@@ -53,14 +55,15 @@ func _init() -> void:
 
 ## Build the whole system stack for one sub-area and seed populations + agents.
 ## `registries` carries tiles / species / infrastructure / segments / biome_groups.
-func load_world(sub_area_id: int, registries: Dictionary, seed_value: int) -> void:
+func load_world(sub_area_id: int, registries: Dictionary, seed_value: int,
+		world_dir: String = WORLD_DIR) -> void:
 	_registries = registries
 	active_sub_area_id = sub_area_id
 	rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
 
 	world = WorldData.new()
-	world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_%d.json" % sub_area_id), registries["tiles"])
+	world.load_from_dict(WorldData.parse_file(world_dir + "sub_area_%d.json" % sub_area_id), registries["tiles"])
 	# The graph below reads the base flags only, so it is the same whatever the season.
 	world.apply_season(seasons.season)
 	graph = ConnectivityGraph.new()
@@ -293,9 +296,11 @@ func save_state() -> Dictionary:
 ## The tick counter resumes from the saved clock (`SeasonManager.restore`), which
 ## lands on a day boundary, so the monthly step stays on the 30-day boundary. A
 ## save with no `clock` loads as year 1 spring day 0.
-func restore_state(state: Dictionary, registries: Dictionary, seed_value: int) -> void:
+func restore_state(state: Dictionary, registries: Dictionary, seed_value: int,
+		world_dir: String = WORLD_DIR) -> void:
 	_restoring = true
-	load_world(int(state.get("active_sub_area_id", active_sub_area_id)), registries, seed_value)
+	load_world(int(state.get("active_sub_area_id", active_sub_area_id)), registries, seed_value,
+			world_dir)
 	_restore_crossings(state.get("crossings", []))
 	_restore_patches(state.get("patches", []))
 	_restore_economy(state.get("economy", {}))
