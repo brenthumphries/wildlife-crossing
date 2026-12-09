@@ -504,6 +504,30 @@
       ]
     },
     {
+      "id": "C65",
+      "title": "3D polish before the default: season look after a load, and the four legibility gaps V22 found",
+      "track": "3d",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "V22",
+        "C61"
+      ],
+      "needs": [
+        "godot",
+        "android"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C65.md",
+      "acceptance": [
+        "P01: after F9 or Continue, the 3D view shows the loaded season; a test reproduces the V22 probe (save in winter, load from spring) and passes",
+        "Chosen build tiles, the segment hover highlight and the connectivity heat read at a glance in 3D, with before and after shots",
+        "A built overpass reads as one continuous crossing in 3D",
+        "The build hover marker is confirmed with a real pointer, or fixed"
+      ]
+    },
+    {
       "id": "Q14",
       "title": "Cut decision: what ships in v0.3.0 and whether 3D becomes the default",
       "track": "release",
@@ -533,7 +557,8 @@
       "phase": "build",
       "depends_on": [
         "Q14",
-        "V22"
+        "V22",
+        "C65"
       ],
       "needs": [
         "godot"
