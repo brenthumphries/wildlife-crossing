@@ -1,0 +1,247 @@
+## Placeholder 3D renderer (ADR 0023 step 5): the loaded sub-area as one
+## MultiMesh of pointy-top hex prisms coloured by the 2D renderer's
+## `tile_color` rules, the representative agent pool as camera-facing quads
+## moving with render interpolation, one directional light and an ambient
+## fill. It only visualises the Simulation, which stays authoritative.
+class_name WorldRenderer3D
+extends Node3D
+
+const HEX := SimulationConstants.HEX_FLAT_TO_FLAT
+const SKIRT := SimulationConstants.HEX_SKIRT
+## The placeholder prism is drawn this fraction of a full tile wide, so a
+## thin seam of shadow shows where hexes meet. Real tile assets (C57, C58)
+## are built to the full HEX_FLAT_TO_FLAT and do not use it.
+const PLACEHOLDER_PRISM_SCALE := 0.94
+## Agent quads: their size and how high their centre floats over a tile top.
+## C60 replaces them with billboarded species sprites.
+const AGENT_QUAD_SIZE := 0.7
+const AGENT_HOVER_HEIGHT := 0.45
+const AGENT_COLOR := Color.WHITE
+## The sun: degrees below the horizon and around the vertical axis, colour and strength.
+const SUN_PITCH_DEG := -50.0
+const SUN_YAW_DEG := -35.0
+const SUN_COLOR := Color(1.0, 0.95, 0.86)
+## Sun and ambient together come to about 1.0 on a tile top, so a lit top
+## reads close to its `tile_color` instead of washing out.
+const SUN_ENERGY := 0.7
+## The sky-neutral canvas colour (art-direction §2) behind the board, and the
+## warm ambient fill that keeps shaded prism sides readable.
+const BACKGROUND_COLOR := Color("#F3EAD8")
+const AMBIENT_COLOR := Color(0.92, 0.88, 0.80)
+## A slab of earth (art-direction §2 "Earth / ramp", darkened) at the foot of
+## the skirts, so the seams between prisms read as soil rather than holes, and
+## how far it reaches past the outer tile centres.
+const BASE_COLOR := Color("#5A4430")
+const BASE_MARGIN := 2.0
+const AMBIENT_ENERGY := 0.4
+
+var sim: Simulation
+## Set by Main exactly as on the 2D renderer, so both can be driven the same
+## way. The 3D renderer does not draw them yet: the build preview, segment
+## hover and hotspot rings are ported by C55.
+var build_mode: BuildMode = null
+var build_hover := Vector2i.ZERO
+var segment_hover_tiles: Array[Vector2i] = []
+var information: InformationManager = null
+var hotspot_area_id := 0
+
+var tiles: MultiMeshInstance3D
+var agents: MultiMeshInstance3D
+var sun: DirectionalLight3D
+var base: MeshInstance3D
+## The coordinate each tile instance draws, by instance index.
+var _tile_coords: Array[Vector2i] = []
+## The world the tiles were built for; a load swaps `sim.world` and the board is rebuilt.
+var _built_world: WorldData = null
+
+func _ready() -> void:
+	_build_environment()
+	tiles = MultiMeshInstance3D.new()
+	tiles.name = "Tiles"
+	tiles.multimesh = _new_multimesh(build_prism_mesh(HEX * PLACEHOLDER_PRISM_SCALE, SKIRT),
+			_tile_material())
+	add_child(tiles)
+	base = MeshInstance3D.new()
+	base.name = "Base"
+	add_child(base)
+	agents = MultiMeshInstance3D.new()
+	agents.name = "Agents"
+	agents.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	agents.multimesh = _new_multimesh(_agent_mesh(), _agent_material())
+	add_child(agents)
+	var bus := get_node_or_null("/root/EventBus")
+	if bus:
+		bus.season_changed.connect(_on_event_bus_season_changed)
+		bus.crossing_completed.connect(_on_event_bus_crossing_completed)
+	rebuild()
+
+func _process(_delta: float) -> void:
+	if sim == null:
+		return
+	if sim.world != _built_world:
+		rebuild()
+	_update_agents()
+
+## Lay out one prism per tile of the loaded world and colour them.
+func rebuild() -> void:
+	_built_world = sim.world if sim != null else null
+	_tile_coords.clear()
+	if _built_world != null:
+		_tile_coords.assign(_built_world.all_coords())
+	var mm := tiles.multimesh
+	mm.instance_count = _tile_coords.size()
+	for i in _tile_coords.size():
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY,
+				WorldView3D.tile_centre(_tile_coords[i])))
+	_fit_base()
+	refresh_colors()
+
+# The earth slab under the board, sized to the loaded sub-area.
+func _fit_base() -> void:
+	var area := WorldView3D.ground_bounds(_tile_coords).grow(BASE_MARGIN)
+	var plane := PlaneMesh.new()
+	plane.size = area.size
+	var m := StandardMaterial3D.new()
+	m.albedo_color = BASE_COLOR
+	m.roughness = 1.0
+	plane.material = m
+	base.mesh = plane
+	var centre := area.get_center()
+	base.position = Vector3(centre.x, -SKIRT, centre.y)
+
+## Recolour every tile from the world's current (seasonal) state and the
+## completed crossings.
+func refresh_colors() -> void:
+	if _built_world == null:
+		return
+	var covered: Dictionary = sim.infrastructure.coverage() if sim.infrastructure != null else {}
+	var mm := tiles.multimesh
+	for i in _tile_coords.size():
+		mm.set_instance_color(i, tile_fill(_built_world, covered, _tile_coords[i]))
+
+func tile_count() -> int:
+	return tiles.multimesh.instance_count
+
+## The fill of tile `c`: a completed crossing's gold over the 2D renderer's
+## seasonal terrain colour, the same precedence the 2D view draws in.
+static func tile_fill(world: WorldData, covered: Dictionary, c: Vector2i) -> Color:
+	if covered.has(c):
+		return WorldRenderer.COLOR_COMPLETED_CROSSING
+	return WorldRenderer.tile_color(world, c)
+
+## Where agent `a` is drawn `alpha` of the way from its previous tile to its
+## current one (render interpolation, ADR 0015). The previous tile is the
+## path step before the current one; an agent with no step behind it sits
+## on its tile.
+static func agent_position(a: Dictionary, alpha: float) -> Vector3:
+	var to := WorldView3D.tile_centre(a["coord"])
+	var path: Array = a.get("path", [])
+	var idx := int(a.get("idx", 0))
+	if idx < 1 or idx >= path.size() or path[idx] != a["coord"]:
+		return to
+	return WorldView3D.tile_centre(path[idx - 1]).lerp(to, clampf(alpha, 0.0, 1.0))
+
+## A pointy-top hexagonal prism: a top face at y = 0 that is `flat_to_flat`
+## across its flat sides (which face +x and -x) and side walls `skirt` deep.
+## Origin at the centre of the top face (ADR 0023 decision 5).
+static func build_prism_mesh(flat_to_flat: float, skirt: float) -> ArrayMesh:
+	var radius := flat_to_flat / sqrt(3.0)
+	var corners: Array[Vector3] = []
+	for k in 6:
+		var angle := deg_to_rad(30.0 + 60.0 * k)
+		corners.append(Vector3(cos(angle) * radius, 0.0, sin(angle) * radius))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Top: a fan, wound so its front face looks up (checked in the C53 shots).
+	st.set_normal(Vector3.UP)
+	for k in 6:
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(corners[k])
+		st.add_vertex(corners[(k + 1) % 6])
+	# Walls: one quad per edge, facing out.
+	var down := Vector3(0.0, -skirt, 0.0)
+	for k in 6:
+		var a := corners[k]
+		var b := corners[(k + 1) % 6]
+		var n := ((a + b) * 0.5).normalized()
+		st.set_normal(n)
+		st.add_vertex(a)
+		st.add_vertex(b)
+		st.add_vertex(b + down)
+		st.add_vertex(a)
+		st.add_vertex(b + down)
+		st.add_vertex(a + down)
+	return st.commit()
+
+func _update_agents() -> void:
+	var mm := agents.multimesh
+	var living: Array = []
+	for a: Dictionary in sim.agents:
+		if a["alive"]:
+			living.append(a)
+	if mm.instance_count < living.size():
+		mm.instance_count = living.size()
+	mm.visible_instance_count = living.size()
+	var alpha := sim.tick_fraction()
+	var lift := Vector3(0.0, AGENT_HOVER_HEIGHT, 0.0)
+	for i in living.size():
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, agent_position(living[i], alpha) + lift))
+		mm.set_instance_color(i, AGENT_COLOR)
+
+func _new_multimesh(mesh: Mesh, material: Material) -> MultiMesh:
+	mesh.surface_set_material(0, material)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	return mm
+
+func _tile_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 1.0
+	return m
+
+func _agent_mesh() -> ArrayMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(AGENT_QUAD_SIZE, AGENT_QUAD_SIZE)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, quad.get_mesh_arrays())
+	return mesh
+
+func _agent_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	return m
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = BACKGROUND_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = AMBIENT_COLOR
+	env.ambient_light_energy = AMBIENT_ENERGY
+	var world_env := WorldEnvironment.new()
+	world_env.name = "WorldEnvironment"
+	world_env.environment = env
+	add_child(world_env)
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(SUN_PITCH_DEG, SUN_YAW_DEG, 0.0)
+	sun.light_color = SUN_COLOR
+	sun.light_energy = SUN_ENERGY
+	sun.shadow_enabled = true
+	add_child(sun)
+
+func _on_event_bus_season_changed(_new_season: String) -> void:
+	# Deferred: the world's frozen and flooded state may be updated by another
+	# listener of the same signal.
+	refresh_colors.call_deferred()
+
+func _on_event_bus_crossing_completed(_segment_id: String, _crossing_type: String,
+		_sub_area_id: int) -> void:
+	refresh_colors.call_deferred()

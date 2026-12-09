@@ -58,15 +58,23 @@ const SNOWPACK_LAYER := 5
 const INFO_LAYER := 6
 
 var sim: Simulation
+## The 2D renderer, or null when the 3D one was chosen.
 var _renderer: WorldRenderer
+## The 3D renderer (`--renderer=3d`), or null in 2D.
+var _renderer_3d: WorldRenderer3D
 ## The player's world camera (2D view). Only `_view` touches it after setup.
 var _camera: Camera2D
+## The orbit camera (3D view). Only `_view` frames it; Main gates its input.
+var _rig: CameraRig3D
 ## The one seam to the world view (ADR 0023): tile positions, picking and
 ## framing all go through it. The world-select controller frames it at segment
 ## zoom and hands the player's framing back unchanged on the way out (ADR 0021).
 var _view: WorldView
 ## Which renderer `--renderer=` asked for (WorldView.RENDERER_*), read once in `_ready`.
 var renderer_choice := WorldView.DEFAULT_RENDERER
+## Set before Main enters the tree to pick a renderer without a launch option
+## (the boot test does). Empty reads `--renderer=` as usual.
+var renderer_override := ""
 var _world_select: WorldSelectController
 var _overlay: ConnectivityOverlay
 var _confirm_panel: ConfirmPanel
@@ -99,23 +107,17 @@ func _ready() -> void:
 	add_child(sim)
 	sim.load_world(TUTORIAL_SUB_AREA, _registries(), randi())
 
-	# The one place the renderer choice is read. Only the 2D view exists until
-	# C53 builds the 3D one; asking for 3D falls back to 2D with a warning.
-	renderer_choice = WorldView.renderer_from_args(OS.get_cmdline_user_args())
-	if renderer_choice != WorldView.RENDERER_2D and _debug:
-		_debug.warn("--renderer=%s is not built yet; using the 2D renderer." % renderer_choice)
-
-	_renderer = WorldRenderer.new()
-	_renderer.sim = sim
-	add_child(_renderer)
+	# The one place the renderer choice is read (ADR 0023: 3D behind a flag,
+	# 2D the default until parity).
+	renderer_choice = renderer_override if not renderer_override.is_empty() \
+			else WorldView.renderer_from_args(OS.get_cmdline_user_args())
 
 	_overlay = ConnectivityOverlay.new()
 	_overlay.setup(sim.world, sim.graph, _sub_area_segments(TUTORIAL_SUB_AREA))
-	add_child(_overlay)   # draws over the renderer; hidden until segment mode
-
-	_camera = Camera2D.new()
-	add_child(_camera)
-	_view = WorldView2D.new(_camera)
+	if renderer_choice == WorldView.RENDERER_3D:
+		_build_3d_view()
+	else:
+		_build_2d_view()
 	# Framed through the view: the hex basis is sheared, so raw
 	# `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
 	_view.frame_tile(CAMERA_FOCUS_COORD, CAMERA_TILE_PX)
@@ -208,6 +210,49 @@ func _ready() -> void:
 		_load_from(pending)
 	else:
 		_hint_coach.notify(HintCoach.EVENT_GAME_STARTED)
+
+## The 2D view: the placeholder circle renderer, the overlay over it, a Camera2D.
+func _build_2d_view() -> void:
+	_renderer = WorldRenderer.new()
+	_renderer.sim = sim
+	add_child(_renderer)
+	add_child(_overlay)   # draws over the renderer; hidden until segment mode
+	_camera = Camera2D.new()
+	add_child(_camera)
+	_view = WorldView2D.new(_camera)
+
+## The 3D view (`--renderer=3d`): hex prisms and agents under an orbit camera
+## kept over the loaded sub-area. The UI's CanvasLayers draw over it unchanged.
+func _build_3d_view() -> void:
+	_renderer_3d = WorldRenderer3D.new()
+	_renderer_3d.name = "World3D"
+	_renderer_3d.sim = sim
+	add_child(_renderer_3d)
+	_rig = CameraRig3D.new()
+	_rig.name = "CameraRig3D"
+	add_child(_rig)
+	_view = WorldView3D.new(_rig)
+	(_view as WorldView3D).bound_to(sim.world.all_coords())
+	# The connectivity overlay still draws on the 2D projection, so in 3D it is
+	# kept (its signals drive hints) but parked under a hidden layer until C55
+	# ports it.
+	var parked := CanvasLayer.new()
+	parked.name = "Overlay2DParked"
+	parked.visible = false
+	add_child(parked)
+	parked.add_child(_overlay)
+
+## The world view in use, 2D or 3D.
+func world_view() -> WorldView:
+	return _view
+
+## Set `property` on whichever renderer is drawing (both carry the same
+## build-preview and hover properties).
+func _set_on_renderer(property: StringName, value: Variant) -> void:
+	if _renderer != null:
+		_renderer.set(property, value)
+	if _renderer_3d != null:
+		_renderer_3d.set(property, value)
 
 func _registries() -> Dictionary:
 	var r := get_node_or_null("/root/SpeciesRegistry")
@@ -403,6 +448,8 @@ func _load_from(path: String) -> void:
 	# reads `sim.world` every frame and needs nothing; the overlay cached both at
 	# setup and has to be re-pointed.
 	_overlay.setup(sim.world, sim.graph, _sub_area_segments(sim.active_sub_area_id))
+	if _view is WorldView3D:
+		(_view as WorldView3D).bound_to(sim.world.all_coords())   # the 3D renderer rebuilds itself
 	# `restore` announces nothing, so refresh the HUD's ledger labels by hand.
 	_hud.set_budget(sim.economy.budget)
 	_hud.set_last_donation(sim.economy.last_donation)
@@ -475,7 +522,9 @@ func _is_dangerous_tile(coord: Vector2i) -> bool:
 	return sim.world.is_impassable(coord) or sim.world.is_hazardous(coord)
 
 func _on_hover_highlight_changed(tiles: Array) -> void:
-	_renderer.segment_hover_tiles.assign(tiles)
+	var hover: Array[Vector2i] = []
+	hover.assign(tiles)
+	_set_on_renderer(&"segment_hover_tiles", hover)
 
 ## The construction step: confirm hands over the exact (segment, sub_area).
 func _on_confirm_panel_confirmed(segment_id: String, sub_area_id: int) -> void:
@@ -509,9 +558,9 @@ func _enter_build_mode(segment_id: String, _sub_area_id: int) -> void:
 	_build_mode = BuildMode.new()
 	_build_mode.setup(sim.world, sim.infrastructure, seg, BUILD_CROSSING_TYPE,
 			int(infra_record.get("cost_per_tile", 0)))
-	_renderer.build_mode = _build_mode
-	_renderer.information = sim.information
-	_renderer.hotspot_area_id = sim.active_sub_area_id
+	_set_on_renderer(&"build_mode", _build_mode)
+	_set_on_renderer(&"information", sim.information)
+	_set_on_renderer(&"hotspot_area_id", sim.active_sub_area_id)
 	_update_build_status_label()
 	_hint_coach.dismiss_if_current(FIRST_STEP_HINT_ID)
 	_hint_coach.notify(HintCoach.EVENT_BUILD_MODE_OPENED)
@@ -551,8 +600,8 @@ func _cancel_build() -> void:
 
 func _exit_build_mode() -> void:
 	_build_mode = null
-	_renderer.build_mode = null
-	_renderer.information = null
+	_set_on_renderer(&"build_mode", null)
+	_set_on_renderer(&"information", null)
 	_hud.clear_build_status()
 
 ## Refresh the cost/status readout — called on every hover move and toggle
@@ -703,6 +752,9 @@ func _sync_calendar() -> void:
 
 func _process(delta: float) -> void:
 	_update_toolbar()
+	if _rig != null:
+		# The camera keys and edge scroll stop under a modal or the map screen.
+		_rig.input_enabled = not _modal_open() and not _selection_active()
 	_sync_calendar()
 	_hud.set_milestones_reached(sim.milestones.reached, sim.milestones.capstone_reached)
 	var crossed := _advance_crossing_window(delta)
@@ -714,7 +766,7 @@ func _process(delta: float) -> void:
 		if _hud:
 			_hud.show_crossing_cue(crossed)
 	if _build_mode != null:
-		_renderer.build_hover = _view.screen_to_tile(get_viewport().get_mouse_position())
+		_set_on_renderer(&"build_hover", _view.screen_to_tile(get_viewport().get_mouse_position()))
 		_update_build_status_label()
 
 func _log(msg: String) -> void:
