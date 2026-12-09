@@ -115,7 +115,7 @@ for _ in $(seq 1 "$MAX_SESSIONS_PER_CALL"); do
   fi
 
   if [ -n "$UNTIL" ] && [ "$STATUS" != "done" ]; then
-    python3 tools/sprint.py limited --until "$UNTIL"
+    python3 tools/sprint.py limited --until "$UNTIL" --id "$ID"
     log "usage limit hit during $ID; next try after $(date -r "$UNTIL" '+%a %H:%M')"
     break
   fi

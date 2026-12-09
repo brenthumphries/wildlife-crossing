@@ -21,7 +21,7 @@ Commands:
   next [--json]               the next item to run, or nothing
   start|done|block|cut ID     record an event (block/cut need --reason)
   decide KEY VALUE            record a decision (e.g. 3d_default yes)
-  limited [--until EPOCH]     record that a usage limit was hit
+  limited [--until EPOCH] [--id ITEM]  record a usage limit (ITEM gets its attempt back)
   status [--markdown]         every item's state
   land ID --pr N              wait for checks, merge into the release branch
 """
@@ -119,14 +119,23 @@ def item_states(events: list[dict]) -> dict[str, dict]:
         kind = e["event"]
         if kind == "start":
             s["attempts"] += 1
+            s["started"] = True
             if s["status"] not in TERMINAL:
                 s["status"] = "in_progress"
         elif kind in TERMINAL:
             s["status"] = kind
             s["reason"] = e.get("reason")
             s["pr"] = e.get("pr", s["pr"])
+        elif kind == "limited":
+            # A session cut short by a usage limit is not the item's fault: it
+            # gives its attempt back, so limits alone can never hit the cap.
+            s["attempts"] = max(0, s["attempts"] - 1)
         elif kind == "reopen":
+            # A reopen is a deliberate fresh start: a new attempt budget. Work
+            # already pushed is kept, so the next session still resumes it.
             s["status"] = "open"
+            s["attempts"] = 0
+            s["reason"] = None
     return states
 
 
@@ -228,10 +237,10 @@ def choose_next(plan: dict, events: list[dict], day: int) -> tuple[dict | None, 
     for item in items:
         if item.get("phase") == "decision" and ready(item):
             return {**item, "resume": False}, implied
-    # 3. Plan order.
+    # 3. Plan order. A reopened item that ran before resumes its pushed work.
     for item in items:
         if ready(item):
-            return {**item, "resume": False}, implied
+            return {**item, "resume": bool(states.get(item["id"], {}).get("started"))}, implied
     return None, implied
 
 
@@ -243,8 +252,46 @@ def limited_until() -> float:
         return 0.0
 
 
-LIMIT_PATTERN = re.compile(r"usage limit|limit reached|hit your limit|rate.?limit|resets? (at|in)\b", re.I)
+LIMIT_PATTERN = re.compile(r"usage.?limit|limit.?reached|hit your [\w -]{0,20}limit|rate.?limit|resets? (at|in)\b", re.I)
 EPOCH_PATTERN = re.compile(r"\|(\d{10})\b")
+# "resets 8am (America/Chicago)", "resets 8:30pm", "resets Dec 13, 9pm (Europe/London)"
+RESET_PATTERN = re.compile(
+    r"resets\s+(?:at\s+)?(?:(?P<mon>[A-Z][a-z]{2})\s+(?P<day>\d{1,2}),?\s+(?:at\s+)?)?"
+    r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>am|pm)\b(?:\s*\((?P<tz>[A-Za-z_]+(?:/[A-Za-z_+-]+)+)\))?",
+    re.I)
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug",
+                                       "sep", "oct", "nov", "dec"], 1)}
+RESET_MARGIN = 120  # seconds after the stated reset before trying again
+
+
+def parse_reset(text: str, now_epoch: float) -> float | None:
+    """Return the epoch of a stated reset time ("resets 8am (America/Chicago)"), or None."""
+    m = RESET_PATTERN.search(text)
+    if not m:
+        return None
+    tz = None
+    if m.group("tz"):
+        try:
+            from zoneinfo import ZoneInfo
+            tz = ZoneInfo(m.group("tz"))
+        except Exception:
+            tz = None
+    now_local = dt.datetime.fromtimestamp(now_epoch, tz) if tz else dt.datetime.fromtimestamp(now_epoch)
+    hour = int(m.group("h")) % 12 + (12 if m.group("ap").lower() == "pm" else 0)
+    minute = int(m.group("m") or 0)
+    if m.group("mon"):
+        month = MONTHS.get(m.group("mon").lower())
+        if not month:
+            return None
+        when = now_local.replace(month=month, day=int(m.group("day")), hour=hour, minute=minute,
+                                 second=0, microsecond=0)
+        if when < now_local - dt.timedelta(days=1):
+            when = when.replace(year=when.year + 1)
+    else:
+        when = now_local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if when <= now_local:
+            when += dt.timedelta(days=1)
+    return when.timestamp()
 
 
 def parse_limit(text: str, now_epoch: float) -> float | None:
@@ -254,6 +301,9 @@ def parse_limit(text: str, now_epoch: float) -> float | None:
     m = EPOCH_PATTERN.search(text)
     if m and float(m.group(1)) > now_epoch:
         return float(m.group(1)) + 60
+    reset = parse_reset(text, now_epoch)
+    if reset is not None and reset > now_epoch:
+        return reset + RESET_MARGIN
     return now_epoch + DEFAULT_LIMIT_BACKOFF
 
 
@@ -411,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("start", "done", "block", "cut", "reopen"):
         p = sub.add_parser(name); p.add_argument("id"); p.add_argument("--reason"); p.add_argument("--pr", type=int)
     p = sub.add_parser("decide"); p.add_argument("key"); p.add_argument("value")
-    p = sub.add_parser("limited"); p.add_argument("--until", type=float)
+    p = sub.add_parser("limited"); p.add_argument("--until", type=float); p.add_argument("--id")
     p = sub.add_parser("status"); p.add_argument("--markdown", action="store_true")
     p = sub.add_parser("land"); p.add_argument("id"); p.add_argument("--pr", type=int, required=True)
     args = ap.parse_args(argv)
@@ -456,7 +506,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "limited":
             until = args.until or time.time() + DEFAULT_LIMIT_BACKOFF
             (state_dir() / "limited_until").write_text(f"{until:.0f}\n")
-            append({"event": "limited", "until": dt.datetime.fromtimestamp(until).astimezone().isoformat(timespec="minutes")})
+            e = {"event": "limited", "until": dt.datetime.fromtimestamp(until).astimezone().isoformat(timespec="minutes")}
+            if args.id:
+                if args.id not in ids:
+                    raise SprintError(f"unknown item {args.id}")
+                e["id"] = args.id
+            append(e)
         elif args.cmd == "status":
             try:
                 day = current_day()
