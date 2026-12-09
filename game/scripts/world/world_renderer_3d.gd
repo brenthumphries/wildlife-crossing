@@ -21,12 +21,19 @@ const AGENT_COLOR := Color.WHITE
 const SUN_PITCH_DEG := -50.0
 const SUN_YAW_DEG := -35.0
 const SUN_COLOR := Color(1.0, 0.95, 0.86)
-const SUN_ENERGY := 1.0
+## Sun and ambient together come to about 1.0 on a tile top, so a lit top
+## reads close to its `tile_color` instead of washing out.
+const SUN_ENERGY := 0.7
 ## The sky-neutral canvas colour (art-direction §2) behind the board, and the
 ## warm ambient fill that keeps shaded prism sides readable.
 const BACKGROUND_COLOR := Color("#F3EAD8")
 const AMBIENT_COLOR := Color(0.92, 0.88, 0.80)
-const AMBIENT_ENERGY := 0.55
+## A slab of earth (art-direction §2 "Earth / ramp", darkened) at the foot of
+## the skirts, so the seams between prisms read as soil rather than holes, and
+## how far it reaches past the outer tile centres.
+const BASE_COLOR := Color("#5A4430")
+const BASE_MARGIN := 2.0
+const AMBIENT_ENERGY := 0.4
 
 var sim: Simulation
 ## Set by Main exactly as on the 2D renderer, so both can be driven the same
@@ -41,6 +48,7 @@ var hotspot_area_id := 0
 var tiles: MultiMeshInstance3D
 var agents: MultiMeshInstance3D
 var sun: DirectionalLight3D
+var base: MeshInstance3D
 ## The coordinate each tile instance draws, by instance index.
 var _tile_coords: Array[Vector2i] = []
 ## The world the tiles were built for; a load swaps `sim.world` and the board is rebuilt.
@@ -53,6 +61,9 @@ func _ready() -> void:
 	tiles.multimesh = _new_multimesh(build_prism_mesh(HEX * PLACEHOLDER_PRISM_SCALE, SKIRT),
 			_tile_material())
 	add_child(tiles)
+	base = MeshInstance3D.new()
+	base.name = "Base"
+	add_child(base)
 	agents = MultiMeshInstance3D.new()
 	agents.name = "Agents"
 	agents.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -82,7 +93,21 @@ func rebuild() -> void:
 	for i in _tile_coords.size():
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY,
 				WorldView3D.tile_centre(_tile_coords[i])))
+	_fit_base()
 	refresh_colors()
+
+# The earth slab under the board, sized to the loaded sub-area.
+func _fit_base() -> void:
+	var area := WorldView3D.ground_bounds(_tile_coords).grow(BASE_MARGIN)
+	var plane := PlaneMesh.new()
+	plane.size = area.size
+	var m := StandardMaterial3D.new()
+	m.albedo_color = BASE_COLOR
+	m.roughness = 1.0
+	plane.material = m
+	base.mesh = plane
+	var centre := area.get_center()
+	base.position = Vector3(centre.x, -SKIRT, centre.y)
 
 ## Recolour every tile from the world's current (seasonal) state and the
 ## completed crossings.
@@ -127,12 +152,12 @@ static func build_prism_mesh(flat_to_flat: float, skirt: float) -> ArrayMesh:
 		corners.append(Vector3(cos(angle) * radius, 0.0, sin(angle) * radius))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Top: a fan, wound clockwise seen from above (Godot's front face).
+	# Top: a fan, wound so its front face looks up (checked in the C53 shots).
 	st.set_normal(Vector3.UP)
 	for k in 6:
 		st.add_vertex(Vector3.ZERO)
-		st.add_vertex(corners[(k + 1) % 6])
 		st.add_vertex(corners[k])
+		st.add_vertex(corners[(k + 1) % 6])
 	# Walls: one quad per edge, facing out.
 	var down := Vector3(0.0, -skirt, 0.0)
 	for k in 6:
