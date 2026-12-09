@@ -458,24 +458,33 @@ func test_wheel_still_zooms_by_one_step_after_gestures() -> void:
 
 const PLAYER_CAMERA_POSITION := Vector2(321.0, 117.0)
 const PLAYER_CAMERA_ZOOM := Vector2(2.0, 2.0)
-const SUB_AREA_CENTRE := Vector2(400.0, 250.0)
+## A sub-area's tiles, offset by its id so each id frames somewhere different.
+const SUB_AREA_TILES: Array[Vector2i] = [Vector2i(10, 4), Vector2i(20, 4), Vector2i(10, 8), Vector2i(20, 8)]
 
 var _camera: Camera2D
+var _view: WorldView2D
 
 func _attach_camera() -> void:
 	_camera = Camera2D.new()
 	_camera.position = PLAYER_CAMERA_POSITION
 	_camera.zoom = PLAYER_CAMERA_ZOOM
-	_c.attach_world_camera(_camera,
-			func(id: int) -> Vector2: return SUB_AREA_CENTRE + Vector2(float(id), 0.0))
+	_view = WorldView2D.new(_camera)
+	_c.attach_world_view(_view, _sub_area_tiles)
+
+func _sub_area_tiles(id: int) -> Array:
+	var tiles: Array = []
+	for t in SUB_AREA_TILES:
+		tiles.append(t + Vector2i(id, 0))
+	return tiles
 
 func _free_camera() -> void:
 	_camera.free()
 	_camera = null
+	_view = null
 
 # On-screen flat-to-flat tile size of the live world through the camera.
 func _camera_tile_px() -> float:
-	return WorldRenderer.TILE_FLAT_TO_FLAT_PX * _camera.zoom.x
+	return WorldView2D.TILE_FLAT_TO_FLAT_PX * _camera.zoom.x
 
 func _assert_player_camera_restored() -> void:
 	assert_eq(_camera.position, PLAYER_CAMERA_POSITION, "player's camera position restored")
@@ -528,7 +537,7 @@ func test_segment_zoom_drives_the_world_camera() -> void:
 	_zoom_to_px(ACTIVATE_PX)
 	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001,
 			"on-screen tile size matches the controller's tile_px")
-	assert_eq(_camera.position, SUB_AREA_CENTRE + Vector2(7.0, 0.0),
+	assert_eq(_camera.position, WorldView2D.centre_px(_sub_area_tiles(7)),
 			"centred on the focused sub-area")
 	_c.zoom_in()
 	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001, "follows further zoom")

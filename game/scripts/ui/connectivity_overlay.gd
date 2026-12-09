@@ -209,7 +209,7 @@ func _on_event_bus_location_confirmed(_segment_id: String, _sub_area_id: int) ->
 func _on_event_bus_selection_cancelled() -> void:
 	deactivate()
 
-# --- rendering (placeholder circles matching WorldRenderer's layout) ---------
+# --- rendering (placeholder circles on the 2D view's projection) -------------
 
 func _process(delta: float) -> void:
 	if active and not _pulse_tiles.is_empty():
@@ -228,4 +228,4 @@ func _draw() -> void:
 			# Pulsing segment tiles: fragmented hue, breathing alpha.
 			c = COLOR_FRAGMENTED
 			c.a = pulse_a
-		draw_circle(WorldRenderer.px_at_coord(coord), WorldRenderer.TILE_PX * 0.45, c)
+		draw_circle(WorldView2D.px_at_coord(coord), WorldView2D.TILE_PX * 0.45, c)

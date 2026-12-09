@@ -37,10 +37,11 @@ static func nearest_segment(
 					return best_id
 	return best_id
 
-## The id of the segment nearest a world-space point (the projected pixels the
-## world camera shows), within `max_dist` hex steps, or "". Composes the
-## renderer's pixel→tile inverse with `nearest_segment`; still pure.
-static func segment_at_world_point(
-		segments: Array, world_px: Vector2, max_dist: int = 1,
+## The id of the segment nearest the tile under `screen_position` (viewport
+## pixels) as `view` resolves it, within `max_dist` hex steps, or "". Composes
+## the WorldView seam's screen→tile with `nearest_segment`, so the pick works
+## behind any renderer.
+static func segment_at_screen_point(
+		segments: Array, view: WorldView, screen_position: Vector2, max_dist: int = 1,
 		sub_area_id: int = -1) -> String:
-	return nearest_segment(segments, WorldRenderer.coord_at_px(world_px), max_dist, sub_area_id)
+	return nearest_segment(segments, view.screen_to_tile(screen_position), max_dist, sub_area_id)

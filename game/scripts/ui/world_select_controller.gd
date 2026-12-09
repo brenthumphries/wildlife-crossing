@@ -3,7 +3,7 @@
 ## locked sub-area gating, and Escape exit (crossing-location-selection PRD P0;
 ## roadmap Phase 2; ADR 0013 naming; ADR 0002 flat-to-flat zoom measure). At
 ## segment zoom the card grid gives way to the live world: this controller
-## drives the world camera and draws nothing over it (ADR 0021). Zoom comes from
+## frames the world view and draws nothing over it (ADR 0021). Zoom comes from
 ## the mouse wheel, a Mac trackpad's two-finger scroll (pan gesture) and its
 ## pinch (magnify gesture); all three step through `zoom_in()`/`zoom_out()`.
 ## C30: hovering a card shows a name + summary tooltip, and every label takes its
@@ -18,7 +18,7 @@ signal segment_mode_exited()
 signal sub_area_focused(sub_area_id: int)
 signal zoom_blocked(sub_area_id: int)
 ## A left click in segment mode, in screen (viewport) pixels. The controller
-## does no picking itself: the owner resolves it against the world camera.
+## does no picking itself: the owner resolves it through the world view.
 signal segment_clicked(screen_position: Vector2)
 ## The hover highlight changed: the tiles of the dangerous segment under the
 ## cursor, or empty when it was cleared (PRD rule 9). Hex coordinates.
@@ -102,11 +102,11 @@ var _hover_position := Vector2.ZERO
 var _pan_pending := 0.0
 var _magnify_pending := 0.0
 
-# The world camera this controller drives while the live world shows through
-# (ADR 0021), the sub-area id → world-space centre resolver Main supplies, and
+# The world view this controller frames while the live world shows through
+# (ADR 0021, ADR 0023 seam), the sub-area id → tiles resolver Main supplies, and
 # the player's own framing, saved on reveal and restored when it ends.
-var _world_camera: Camera2D = null
-var _world_centre_of: Callable
+var _world_view: WorldView = null
+var _world_tiles_of: Callable
 # Hover picking, supplied by Main: screen position → segment record ({} when
 # none), and tile coordinate → whether that tile is impassable or hazardous.
 var _hover_pick: Callable
@@ -119,9 +119,8 @@ var _hover_screen_position := Vector2.ZERO
 # in screen pixels. The header sits between them.
 var _reserved_zones: Callable
 var _reserved_zones_seen: Array[Rect2] = []
-var _camera_saved := false
-var _saved_camera_position := Vector2.ZERO
-var _saved_camera_zoom := Vector2.ONE
+var _framing_saved := false
+var _saved_framing: Dictionary = {}
 
 func _ready() -> void:
 	var bus := get_node_or_null("/root/EventBus")
@@ -203,7 +202,7 @@ func exit_selection_mode(cancelled: bool = true) -> void:
 	mode = Mode.INACTIVE
 	clear_hover()
 	_hovered_card_id = 0
-	_sync_world_camera()   # restores the player's camera before anyone hears of the exit
+	_sync_world_view()   # restores the player's framing before anyone hears of the exit
 	hide()
 	selection_mode_exited.emit()
 	if cancelled and is_inside_tree():
@@ -229,7 +228,7 @@ func set_zoom(value: float) -> void:
 			zoom_blocked.emit(focused_sub_area_id)
 	zoom = clamped
 	_update_mode()
-	_sync_world_camera()
+	_sync_world_view()
 	queue_redraw()
 
 func zoom_in() -> void:
@@ -301,15 +300,15 @@ func card_layer_alpha() -> float:
 		return 0.0
 	return 1.0 - world_reveal()
 
-## Hand this controller the world camera to drive while the live world shows
-## through (ADR 0021). `centre_of(sub_area_id) -> Vector2` returns the world-space
-## point to centre on. The camera's own framing is saved when the reveal starts
-## and restored, exactly, when it ends.
-func attach_world_camera(camera: Camera2D, centre_of: Callable) -> void:
-	_world_camera = camera
-	_world_centre_of = centre_of
-	_camera_saved = false
-	_sync_world_camera()
+## Hand this controller the world view to frame while the live world shows
+## through (ADR 0021). `tiles_of(sub_area_id) -> Array` returns the hex
+## coordinates of the sub-area to frame. The view's own framing is saved when
+## the reveal starts and restored, exactly, when it ends.
+func attach_world_view(view: WorldView, tiles_of: Callable) -> void:
+	_world_view = view
+	_world_tiles_of = tiles_of
+	_framing_saved = false
+	_sync_world_view()
 
 ## Hand this controller the HUD panels the header must stay clear of:
 ## `zones() -> Array[Rect2]` returns their rectangles in screen pixels. The HUD
@@ -459,7 +458,7 @@ func card_texture(sub_area_id: int) -> Texture2D:
 ## (Phase 5); this controller only reflects it (PRD non-goal).
 func unlock_sub_area(sub_area_id: int) -> void:
 	_unlocked[sub_area_id] = true
-	_sync_world_camera()
+	_sync_world_view()
 	queue_redraw()
 
 func _on_event_bus_sub_area_unlocked(sub_area_id: int, _entity_id: String) -> void:
@@ -481,26 +480,23 @@ func _update_mode() -> void:
 			clear_hover()
 			segment_mode_exited.emit()
 
-# Drive the world camera from this controller's zoom while any of the live
-# world shows: on-screen tile size equals `tile_px()` (the renderer's
-# flat-to-flat tile width times camera zoom), centred on the focused sub-area.
-# When the reveal ends, put back the camera the player had.
-func _sync_world_camera() -> void:
-	if _world_camera == null:
+# Frame the world view from this controller's zoom while any of the live
+# world shows: the view's on-screen tile size equals `tile_px()`, centred on
+# the focused sub-area. When the reveal ends, put back the framing the player had.
+func _sync_world_view() -> void:
+	if _world_view == null:
 		return
 	if world_reveal() > 0.0:
-		if not _camera_saved:
-			_saved_camera_position = _world_camera.position
-			_saved_camera_zoom = _world_camera.zoom
-			_camera_saved = true
-		var camera_zoom := tile_px() / WorldRenderer.TILE_FLAT_TO_FLAT_PX
-		_world_camera.zoom = Vector2(camera_zoom, camera_zoom)
-		if _world_centre_of.is_valid():
-			_world_camera.position = _world_centre_of.call(focused_sub_area_id)
-	elif _camera_saved:
-		_world_camera.position = _saved_camera_position
-		_world_camera.zoom = _saved_camera_zoom
-		_camera_saved = false
+		if not _framing_saved:
+			_saved_framing = _world_view.capture_framing()
+			_framing_saved = true
+		var tiles: Array = []
+		if _world_tiles_of.is_valid():
+			tiles = _world_tiles_of.call(focused_sub_area_id)
+		_world_view.frame_tiles(tiles, tile_px())
+	elif _framing_saved:
+		_world_view.restore_framing(_saved_framing)
+		_framing_saved = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if mode == Mode.INACTIVE:
