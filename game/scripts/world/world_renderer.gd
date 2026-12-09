@@ -33,9 +33,10 @@ const COLOR_HAZARD := Color(0.62, 0.20, 0.20)
 const COLOR_FOREST := Color(0.20, 0.50, 0.22)
 const COLOR_ALPINE := Color(0.60, 0.70, 0.82)
 const COLOR_OTHER := Color(0.40, 0.40, 0.40)
-## The railway (C51) is passable right-of-way, not a hazard: art-direction's
-## earth tone, so it reads as a line through the valley without the hazard red.
-const COLOR_RAILWAY := Color("#7A5A3A")
+## The railway (C51) is passable right-of-way, not a hazard: a muted plum, so
+## it reads as a line through the valley apart from the hazard red, the spring
+## flood brown and the impassable grey. Placeholder until the railway art (C59).
+const COLOR_RAILWAY := Color("#6E5A80")
 const RAILWAY_TILE_ID := "railway"
 ## Seasonal terrain (ADR 0022): a frozen river is pale ice, a flooded bank is
 ## brown floodwater — both distinct from the base river's hazard red and from

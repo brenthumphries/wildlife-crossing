@@ -53,7 +53,7 @@
       "anchor_geography": "Banff, Jasper, Yoho, Kootenay NPs; Bow Valley",
       "jurisdiction_real": "AB/BC", "controlling_entity_id": "ca_federal_parks",
       "boundary_basis": "Continental Divide and Bow/Athabasca watersheds",
-      "playable_tile_count": 4000, "size_deviation_note": null,
+      "playable_tile_count": 4032, "size_deviation_note": "72 x 56 hex window so Lake Louise, Banff and Canmore all fit (C51)",
       "trust_threshold": 0, "starts_unlocked": true, "indigenous_name_note": null,
       "card_image": "res://assets/sprites/world_map_bow_valley.png" },
 
