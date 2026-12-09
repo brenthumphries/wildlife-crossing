@@ -76,8 +76,10 @@ const TOUCH_ACTIONS: Array = [
 const TOUCH_PER_ROW := 4
 ## Panel margin on a phone, in logical px: the safe-area inset is added to it.
 const PHONE_MARGIN := 16.0
-const CONTROLS_TEXT := "A/D or ←/→ rotate (hold to speed up) · Shift for 0.5° steps · " \
-		+ "Enter/Space commit bearing · R new wolf · Esc close"
+const CONTROLS_TEXT := "{A/D or ←/→ rotate (hold to speed up) · Shift for 0.5° steps · " \
+		+ "Enter/Space commit bearing · R new wolf · Esc close|Hold the turn buttons to rotate, " \
+		+ "then tap Lock bearing · New field and Close are below}"
+const ALL_COMMITTED_TEXT := "All three bearings committed. {R for a new wolf, Esc to close.|Tap New field or Close.}"
 const BAND_HEADLINES := {
 	TelemetrySolver.BAND_EXCELLENT: "Excellent fix",
 	TelemetrySolver.BAND_GOOD: "Good fix",
@@ -384,7 +386,7 @@ func _local_rect_of(child: Control) -> Rect2:
 
 func _refresh_labels() -> void:
 	if is_resolved():
-		_station_label.text = "All three bearings committed. R for a new wolf, Esc to close."
+		_station_label.text = InputWording.pick(ALL_COMMITTED_TEXT)
 		_meter_label.text = "Signal strength — receiver off"
 	else:
 		_station_label.text = "Station %d of %d · antenna %.1f°" \
@@ -464,7 +466,7 @@ func _build_ui() -> void:
 	_result_label = _make_label("", TextScale.BODY)
 	_result_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_result_label)
-	_controls_label = _make_label(CONTROLS_TEXT, TextScale.BODY)
+	_controls_label = _make_label(InputWording.pick(CONTROLS_TEXT), TextScale.BODY)
 	_controls_label.add_theme_color_override("font_color", ALPINE_ROCK)
 	sidebar.add_child(_controls_label)
 	_build_touch_controls(sidebar)

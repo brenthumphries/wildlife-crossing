@@ -45,7 +45,7 @@ const TRADEMARK_LINE := \
 		"The name \"Wildlife Crossing\" and the project branding are not " \
 		+ "licensed for derivative works. Fork freely; pick your own name."
 
-const CLOSE_HINT := "Escape or Close to return"
+const CLOSE_HINT := "{Escape or Close to return|Tap Close to return}"
 const SECTION_RULE := "────────────────────────────────────────"
 
 const PANEL_MARGIN := 48.0
@@ -262,7 +262,7 @@ func _build_ui() -> void:
 	column.add_child(footer)
 
 	_hint_label = Label.new()
-	_hint_label.text = CLOSE_HINT
+	_hint_label.text = InputWording.pick(CLOSE_HINT)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(_hint_label)

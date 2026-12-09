@@ -66,7 +66,7 @@ func hint_ids() -> Array:
 
 ## The hint's text, or "" for an unknown id.
 func text_for(hint_id: String) -> String:
-	return String(_hints.get(hint_id, {}).get("text", ""))
+	return InputWording.pick(String(_hints.get(hint_id, {}).get("text", "")))
 
 func _show_next() -> void:
 	if _queue.is_empty():

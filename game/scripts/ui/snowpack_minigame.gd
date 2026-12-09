@@ -98,8 +98,10 @@ const TOUCH_ACTIONS: Array = [
 ]
 ## Panel margin on a phone, in logical px: the safe-area inset is added to it.
 const PHONE_MARGIN := 16.0
-const CONTROLS_TEXT := "1 probe · 2 crystal card · 3 hardness test · click the pit to " \
-		+ "apply · V/M/N or the buttons to call it · R new site · Esc close"
+const CONTROLS_TEXT := "{1 probe · 2 crystal card · 3 hardness test · click the pit to " \
+		+ "apply · V/M/N or the buttons to call it · R new site · Esc close|Tap a tool, tap the pit to " \
+		+ "apply it, then tap a verdict button · New site and Close are below}"
+const PROFILE_REVEALED_TEXT := "Profile revealed. {R for a new site, Esc to close.|Tap New site or Close.}"
 const TOOL_NAMES := {
 	Tool.PROBE: "Probe — reveals total depth",
 	Tool.CRYSTAL_CARD: "Crystal card — reveals a layer's grain type",
@@ -588,7 +590,7 @@ func _refresh_labels() -> void:
 	if submitted:
 		_date_label.text = "Surveyed %s · %d layers in the pit" \
 				% [profile.survey_date, profile.layers.size()]
-		_tool_label.text = "Profile revealed. R for a new site, Esc to close."
+		_tool_label.text = InputWording.pick(PROFILE_REVEALED_TEXT)
 	else:
 		_date_label.text = "Surveyed %s" % profile.survey_date
 		_tool_label.text = "Tool: " + String(TOOL_NAMES[current_tool])
@@ -691,7 +693,7 @@ func _build_ui() -> void:
 	_legend_area.resized.connect(_on_legend_resized)
 	content.add_child(_legend_area)
 
-	_controls_label = _make_label(CONTROLS_TEXT, TextScale.BODY)
+	_controls_label = _make_label(InputWording.pick(CONTROLS_TEXT), TextScale.BODY)
 	_controls_label.add_theme_color_override("font_color", ALPINE_ROCK)
 	sidebar.add_child(_controls_label)
 

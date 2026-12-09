@@ -5,7 +5,7 @@ extends BaseScreen
 signal closed()
 
 const TITLE := "Information — Bow Valley"
-const CLOSE_HINT := "Up/Down choose · Enter buy · I or Escape close"
+const CLOSE_HINT := "{Up/Down choose · Enter buy · I or Escape close|Tap Buy to buy and Close to leave}"
 const PRODUCTS: Array = [
 	{ "id": InformationManager.HABITAT_ASSESSMENT, "title": "Habitat assessment" },
 	{ "id": InformationManager.POPULATION_SURVEY, "title": "Population survey" },
@@ -367,7 +367,7 @@ func _build_ui() -> void:
 	column.add_child(_body)
 
 	_hint_label = Label.new()
-	_hint_label.text = CLOSE_HINT
+	_hint_label.text = InputWording.pick(CLOSE_HINT)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_hint_label)
 
