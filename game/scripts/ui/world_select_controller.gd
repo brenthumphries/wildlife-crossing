@@ -161,6 +161,12 @@ func set_layout(profile: PhoneLayout.Profile) -> void:
 	_exit_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	queue_redraw()
 
+# The cards stop above the Exit button, so the two never overlap.
+func _grid_bottom_margin() -> float:
+	if not _profile.touch:
+		return GRID_BOTTOM_MARGIN
+	return GRID_BOTTOM_MARGIN + PhoneLayout.min_touch_px() + Hud.STACK_MARGIN + _profile.insets.bottom
+
 ## The on-screen Exit button, for tests.
 func exit_button() -> Button:
 	return _exit_button
@@ -766,7 +772,7 @@ func _card_layout() -> Dictionary:
 	var card := CARD_SIZE * TextScale.factor()
 	var col_w := maxf((width - GRID_ORIGIN.x * 2.0 - CARD_GAP * (GRID_COLS - 1)) / GRID_COLS, 1.0)
 	card.x = minf(card.x, col_w)
-	var row_h := (height - top - GRID_BOTTOM_MARGIN - CARD_GAP * (rows - 1)) / rows
+	var row_h := (height - top - _grid_bottom_margin() - CARD_GAP * (rows - 1)) / rows
 	card.y = minf(card.y, maxf(row_h, 1.0))
 	# Every name must fit inside its card: never shorter than the tallest wrapped name plus the insets.
 	card.y = maxf(card.y, _tallest_name_height(font, card.x - CARD_TEXT_INSET * 2.0) + CARD_TEXT_INSET * 2.0)

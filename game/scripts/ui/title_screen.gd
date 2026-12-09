@@ -68,6 +68,10 @@ func _ready() -> void:
 ## Re-fit the canvas and the touch targets when the window changes (a rotation, a resize).
 func _apply_layout() -> void:
 	var profile := PhoneLayout.apply(get_window())
+	if menu != null:
+		menu.set_layout(profile)
+	if credits != null:
+		credits.set_layout(profile)
 	if profile.touch:
 		PhoneLayout.enforce_touch_targets(self)
 

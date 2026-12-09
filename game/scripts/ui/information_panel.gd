@@ -26,6 +26,8 @@ const BUY_LABEL := "Buy"
 const SHEET_BUTTON_SEPARATION := 8
 ## On a phone the panel is a bottom sheet: this much of the screen's height stays clear above it.
 const SHEET_TOP_FRACTION := 0.12
+## Dimmer than the desktop backdrop, so the map still shows above the sheet.
+const SHEET_BACKDROP_COLOR := Color(0.05, 0.08, 0.06, 0.6)
 const BACKDROP_COLOR := Color(0.05, 0.08, 0.06, 0.94)
 
 var is_open := false
@@ -45,6 +47,7 @@ var _hint_label: Label
 var _profile := PhoneLayout.Profile.new()
 var _margin: MarginContainer
 var _backdrop: ColorRect
+var _sheet: Panel
 var _close_button: Button
 var _buy_buttons: Array[Button] = []
 
@@ -88,8 +91,13 @@ func set_layout(profile: PhoneLayout.Profile) -> void:
 				else size.y * SHEET_TOP_FRACTION
 		_set_margins(profile.insets.left + PANEL_MARGIN / 2.0, top + profile.insets.top,
 				profile.insets.right + PANEL_MARGIN / 2.0, profile.insets.bottom + PANEL_MARGIN / 2.0)
+		_sheet.offset_left = profile.insets.left
+		_sheet.offset_right = -profile.insets.right
+		_sheet.offset_top = top
 	else:
 		_set_margins(PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
+	_sheet.visible = profile.compact
+	_backdrop.color = SHEET_BACKDROP_COLOR if profile.compact else BACKDROP_COLOR
 	apply_text_scale()
 
 ## The Close button, the Buy buttons and the sheet margins, for tests.
@@ -294,6 +302,14 @@ func _build_ui() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE   # taps are read in _gui_input
 	add_child(_backdrop)
 
+	# The phone's bottom sheet: a lighter card from `sheet_top` down. Hidden on a desktop.
+	_sheet = Panel.new()
+	_sheet.add_theme_stylebox_override("panel", PhoneLayout.sheet_style())
+	_sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.hide()
+	add_child(_sheet)
+
 	_margin = MarginContainer.new()
 	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -315,13 +331,13 @@ func _build_ui() -> void:
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
 
-	_budget_label = Label.new()
-	header.add_child(_budget_label)
-
 	# Touch twin of I / Escape. Hidden on a keyboard-only device, where the hint line says it.
 	_close_button = _make_button(CLOSE_LABEL)
 	_close_button.pressed.connect(close)
 	header.add_child(_close_button)
+
+	_budget_label = Label.new()
+	column.add_child(_budget_label)
 
 	for index in PRODUCTS.size():
 		var line := HBoxContainer.new()

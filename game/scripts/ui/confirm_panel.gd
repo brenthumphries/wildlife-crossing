@@ -136,6 +136,12 @@ func _process(_delta: float) -> void:
 ## the safe area, instead of a box in the middle of the map.
 func set_layout(profile: PhoneLayout.Profile) -> void:
 	_profile = profile
+	if profile.compact:
+		var style := PhoneLayout.sheet_style()
+		style.set_content_margin_all(ZONE_MARGIN)
+		_panel_box.add_theme_stylebox_override("panel", style)
+	else:
+		_panel_box.remove_theme_stylebox_override("panel")
 	apply_text_scale()
 	if is_open:
 		_reposition()

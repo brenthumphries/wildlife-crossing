@@ -85,6 +85,8 @@ const MENU_LABEL := "Menu"
 const CONFIRM_LABEL := "Confirm"
 const CANCEL_LABEL := "Cancel"
 const BAR_SEPARATION := 12
+## On a phone the toast stack and hint banner are this share of their desktop width.
+const COMPACT_WIDTH_FACTOR := 0.75
 
 var _profile := PhoneLayout.Profile.new()
 var _bar_panel: PanelContainer
@@ -206,9 +208,10 @@ func apply_text_scale() -> void:
 	_hint_button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
 	for button: Button in [_menu_button, _confirm_button, _cancel_button]:
 		button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
-	_hint_label.custom_minimum_size.x = TextScale.size(HINT_WIDTH_BASE)
+	var narrow := COMPACT_WIDTH_FACTOR if _profile.compact else 1.0   # leave the phone's map visible
+	_hint_label.custom_minimum_size.x = TextScale.size(roundi(HINT_WIDTH_BASE * narrow))
 	_cue_icon.custom_minimum_size = Vector2.ONE * TextScale.size(roundi(CUE_ICON_BASE_SIZE))
-	_toast_stack.custom_minimum_size.x = TextScale.size(TOAST_WIDTH_BASE)
+	_toast_stack.custom_minimum_size.x = TextScale.size(roundi(TOAST_WIDTH_BASE * narrow))
 
 ## Show the clock in the season calendar; call on `season_changed` and as days pass.
 func set_clock(year: int, season: String, day_of_season: int) -> void:
@@ -372,17 +375,22 @@ func _move_to_bar(on: bool) -> void:
 		return
 	if on:
 		_donation_label.hide()
-		for node: Node in [_calendar, _time_controls, _milestone_track]:
+		for node: Control in [_calendar, _time_controls, _milestone_track]:
 			node.reparent(_bar_row, false)
+			node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_bar_row.add_child(_bar_spacer)
-		for node: Node in [_budget_label, _menu_button]:
+		for node: Control in [_budget_label, _menu_button]:
 			node.reparent(_bar_row, false)
+			node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	else:
 		_bar_row.remove_child(_bar_spacer)
 		var order: Array[Node] = [_calendar, _time_controls, _milestone_track]
 		for i in order.size():
+			(order[i] as Control).size_flags_vertical = Control.SIZE_FILL
 			order[i].reparent(_clock_stack, false)
 			_clock_stack.move_child(order[i], i)
+		_budget_label.size_flags_vertical = Control.SIZE_FILL
+		_menu_button.size_flags_vertical = Control.SIZE_FILL
 		_budget_label.reparent(_resource_stack, false)
 		_resource_stack.move_child(_budget_label, 0)
 		_menu_button.reparent(_resource_stack, false)

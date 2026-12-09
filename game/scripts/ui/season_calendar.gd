@@ -106,6 +106,7 @@ func _build_ui() -> void:
 
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # level with the phone toggle button
 	_row.add_child(column)
 
 	_season_label = Label.new()

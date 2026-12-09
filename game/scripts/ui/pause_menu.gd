@@ -22,6 +22,8 @@ const ACTIONS: Array = [
 	["tutorial", "Tutorial crossing"],      # B
 ]
 const COLUMNS := 2
+## On a phone the menu is three across, so it fits the screen's short side.
+const COMPACT_COLUMNS := 3
 const GRID_SEPARATION := 12
 const BACKDROP_COLOR := Color(0.05, 0.08, 0.06, 0.88)
 const PANEL_PADDING := 24
@@ -35,6 +37,7 @@ var _buttons: Dictionary = {}   # action id -> Button
 var _panel: PanelContainer
 var _center: CenterContainer
 var _margin: MarginContainer
+var _grid: GridContainer
 
 func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP   # a modal over live gameplay
@@ -54,6 +57,9 @@ func _build_ui() -> void:
 	_margin.add_child(_center)
 
 	_panel = PanelContainer.new()
+	var style := PhoneLayout.sheet_style()
+	style.set_corner_radius_all(PhoneLayout.SHEET_CORNER_RADIUS)
+	_panel.add_theme_stylebox_override("panel", style)
 	_center.add_child(_panel)
 	var padding := MarginContainer.new()
 	PhoneLayout.set_margins(padding, PANEL_PADDING, PANEL_PADDING, PANEL_PADDING, PANEL_PADDING)
@@ -72,6 +78,7 @@ func _build_ui() -> void:
 	column.add_child(_resume_button)
 
 	var grid := GridContainer.new()
+	_grid = grid
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override("h_separation", GRID_SEPARATION)
 	grid.add_theme_constant_override("v_separation", GRID_SEPARATION)
@@ -101,6 +108,7 @@ func apply_text_scale() -> void:
 ## Keep the menu inside the safe area.
 func set_layout(profile: PhoneLayout.Profile) -> void:
 	_profile = profile
+	_grid.columns = COMPACT_COLUMNS if profile.compact else COLUMNS
 	PhoneLayout.set_margins(_margin, profile.insets.left, profile.insets.top,
 			profile.insets.right, profile.insets.bottom)
 

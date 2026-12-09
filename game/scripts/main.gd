@@ -227,9 +227,13 @@ func _ready() -> void:
 
 	# "Tutorial loaded" is asserted verbatim by tools/smoke_boot.sh — keep it
 	# leading this line.
-	_log("Tutorial loaded. Press B to build the Bow Valley overpass. " \
-			+ "Press M for the world map. Press F1 for credits. " \
-			+ "F2 for Signal Chase, F3 for Snowpack Survey. I for information. F5 saves, F9 loads.")
+	if _layout.touch:
+		_log("Tutorial loaded. Tap Menu, then Tutorial crossing, to build the Bow Valley overpass. " \
+				+ "Tap Add crossing for the world map, Info for information. Menu saves and loads.")
+	else:
+		_log("Tutorial loaded. Press B to build the Bow Valley overpass. " \
+				+ "Press M for the world map. Press F1 for credits. " \
+				+ "F2 for Signal Chase, F3 for Snowpack Survey. I for information. F5 saves, F9 loads.")
 
 	# Continue from the title screen: the menu leaves the chosen slot here.
 	if not SaveManager.pending_load_path.is_empty():
@@ -695,7 +699,10 @@ func _enter_build_mode(segment_id: String, _sub_area_id: int) -> void:
 	_update_build_status_label()
 	_hint_coach.dismiss_if_current(FIRST_STEP_HINT_ID)
 	_hint_coach.notify(HintCoach.EVENT_BUILD_MODE_OPENED)
-	_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
+	if _layout.touch:
+		_log("Build mode — tap tiles across the corridor, then Confirm or Cancel.")
+	else:
+		_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
 
 func _try_toggle_build_tile(screen_position: Vector2) -> void:
 	var coord: Vector2i = _view.screen_to_tile(screen_position)
@@ -903,7 +910,10 @@ func _open_world_select() -> void:
 			PhoneLayout.enforce_touch_targets(layer)
 	if _world_select.mode == WorldSelectController.Mode.INACTIVE:
 		_world_select.enter_selection_mode()
-		_log("Crossing location selection — zoom in to pick a road to cross, Escape to exit.")
+		if _layout.touch:
+			_log("Crossing location selection — pinch to zoom in, then tap a road to cross.")
+		else:
+			_log("Crossing location selection — zoom in to pick a road to cross, Escape to exit.")
 
 ## The rectangles the confirm panel stays clear of: the HUD's clock and budget
 ## panels and the map header zone, in screen pixels.

@@ -14,6 +14,10 @@ const MIN_TOUCH_DP := 44.0
 const LOGICAL_PER_DP := 1.4
 ## What a screen with no real DPI answers with, and the fallback when the OS reports none.
 const DEFAULT_DPI := 96.0
+## The fill of a bottom sheet or a menu card: lighter than the dimmed screen behind it, so the
+## buttons on it read.
+const SHEET_COLOR := Color(0.14, 0.2, 0.16, 0.98)
+const SHEET_CORNER_RADIUS := 16
 ## Breathing room kept beside a safe-area inset, in logical px.
 const EDGE_MARGIN := 12.0
 
@@ -169,3 +173,11 @@ static func set_margins(container: MarginContainer, left: float, top: float, rig
 	container.add_theme_constant_override("margin_top", int(top))
 	container.add_theme_constant_override("margin_right", int(right))
 	container.add_theme_constant_override("margin_bottom", int(bottom))
+
+## The look of a bottom sheet or menu card, rounded at the top.
+static func sheet_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = SHEET_COLOR
+	style.corner_radius_top_left = SHEET_CORNER_RADIUS
+	style.corner_radius_top_right = SHEET_CORNER_RADIUS
+	return style
