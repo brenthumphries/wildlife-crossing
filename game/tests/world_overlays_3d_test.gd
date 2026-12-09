@@ -165,7 +165,9 @@ func test_heat_colours_match_the_overlays_cached_ramp() -> void:
 		if o.is_pulse_tile(c):
 			assert_eq(col.r, ConnectivityOverlay.COLOR_FRAGMENTED.r)
 		else:
-			assert_eq(col, o.tile_color(c))
+			var base := o.tile_color(c)
+			assert_eq(Color(col.r, col.g, col.b), Color(base.r, base.g, base.b))
+			assert_almost_eq(col.a, minf(base.a + WorldOverlays3D.HEAT_ALPHA_BOOST, WorldOverlays3D.HEAT_ALPHA_MAX), 1e-5)
 		assert_gt(col.a, 0.0)
 
 func test_heat_draws_on_the_terrain_in_the_scene() -> void:
@@ -237,7 +239,7 @@ func test_build_preview_shows_chosen_tiles_and_the_hover_in_the_scene() -> void:
 	assert_eq(_count(_layer(r, "BuildHover")), 1)
 	assert_eq(_shown(r, "BuildHover")[0]["color"], WorldRenderer.COLOR_BUILD_HOVER_VALID)
 	var chosen: Vector3 = _shown(r, "BuildChosen")[0]["origin"]
-	assert_almost_eq(chosen.y, r.terrain.top(HOT_TILE) + WorldOverlays3D.DECAL_LIFT + 2 * WorldOverlays3D.LAYER_STEP, 1e-4)
+	assert_almost_eq(chosen.y, r.terrain.top(HOT_TILE) + r.rise_at(HOT_TILE) + WorldOverlays3D.DECAL_LIFT + 2 * WorldOverlays3D.LAYER_STEP, 1e-4)
 	r.build_mode = null
 	await wait_process_frames(2)
 	assert_eq(_count(_layer(r, "BuildChosen")) + _count(_layer(r, "BuildHover")), 0, "cancel clears it")
@@ -267,9 +269,10 @@ func test_segment_hover_marks_the_span_tiles_and_ignores_off_board_ones() -> voi
 	await wait_process_frames(2)
 	var layer := _layer(r, "SegmentHover")
 	assert_eq(_count(layer), 2, "the off-board tile is dropped")
-	assert_eq(_shown(r, "SegmentHover")[0]["color"], WorldRenderer.COLOR_SEGMENT_HOVER)
+	assert_eq(_shown(r, "SegmentHover")[0]["color"], WorldOverlays3D.COLOR_SEGMENT_3D)
+	assert_eq(_count(_layer(r, "SegmentOutline")), 2, "each highlighted tile gets an outline")
 	assert_almost_eq(_shown(r, "SegmentHover")[0]["origin"].y,
-			r.terrain.top(HOT_TILE) + WorldOverlays3D.DECAL_LIFT + WorldOverlays3D.LAYER_STEP, 1e-4)
+			r.terrain.top(HOT_TILE) + r.rise_at(HOT_TILE) + WorldOverlays3D.DECAL_LIFT + WorldOverlays3D.LAYER_STEP, 1e-4)
 	r.segment_hover_tiles = []
 	await wait_process_frames(2)
 	assert_eq(_count(layer), 0)
@@ -320,3 +323,18 @@ func test_every_decal_is_in_front_of_the_camera_and_above_its_tile_at_every_tilt
 		var screen := view.rig.camera.unproject_position(decal)
 		var picked := view.screen_to_tile(screen)
 		assert_lte(picked.distance_to(Vector2(tile)), 1.5, "the decal is where the tile picks at %.0f deg" % pitch)
+
+func test_chosen_tiles_are_outlined_and_use_the_strong_colour() -> void:
+	var sim := _sim()
+	var r := _renderer(sim)
+	var mode := _build_mode(sim)
+	mode.toggle(HOT_TILE)
+	r.build_mode = mode
+	await wait_process_frames(2)
+	assert_eq(_shown(r, "BuildChosen")[0]["color"], WorldOverlays3D.COLOR_CHOSEN_3D)
+	assert_gte(WorldOverlays3D.COLOR_CHOSEN_3D.a, 0.9)
+	assert_eq(_count(_layer(r, "BuildChosenOutline")), 1)
+
+func test_outline_mesh_is_a_frame_inside_the_hex() -> void:
+	var mesh := WorldOverlays3D.build_outline_mesh(2.0, 0.2)
+	assert_eq(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size(), 36)
