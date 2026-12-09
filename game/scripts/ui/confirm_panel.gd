@@ -33,6 +33,7 @@ var _title_label: Label
 var _confirm_button: Button
 var _cancel_button: Button
 var _can_confirm := false
+var _profile := PhoneLayout.Profile.new()
 var _reserved_zones: Callable
 
 func _init() -> void:
@@ -48,6 +49,8 @@ func _ready() -> void:
 ## wrap and _reposition() keeps the box inside the window, so the buttons stay on screen.
 func apply_text_scale() -> void:
 	_panel_box.custom_minimum_size = PANEL_MIN_SIZE * TextScale.factor()
+	if _profile.compact:
+		_panel_box.custom_minimum_size.x = _sheet_width()
 	_set_font_size(_title_label, TextScale.BODY)
 	_set_font_size(_segment_label, TextScale.BODY)
 	_set_font_size(_budget_label, TextScale.BODY)
@@ -129,9 +132,42 @@ func _process(_delta: float) -> void:
 	if is_open:
 		_reposition()
 
+## Fit the panel to the device (C46): below the breakpoint it is a bottom sheet, full width inside
+## the safe area, instead of a box in the middle of the map.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_profile = profile
+	apply_text_scale()
+	if is_open:
+		_reposition()
+
+## The panel box, for tests.
+func panel_box() -> Control:
+	return _panel_box
+
+## Confirm and Cancel, for tests.
+func buttons() -> Array[Button]:
+	return [_confirm_button, _cancel_button]
+
+func _sheet_width() -> float:
+	var view := get_viewport_rect().size if is_inside_tree() else size
+	return maxf(PANEL_MIN_SIZE.x, view.x - _profile.insets.left - _profile.insets.right - 2.0 * ZONE_MARGIN)
+
+# A bottom sheet: the full width inside the safe area, resting on its bottom edge.
+func _reposition_sheet() -> void:
+	var view := get_viewport_rect().size if is_inside_tree() else size
+	_panel_box.custom_minimum_size.x = _sheet_width()
+	_panel_box.reset_size()
+	var box_size := _panel_box.get_combined_minimum_size().max(_panel_box.size)
+	_panel_box.position = Vector2(
+		_profile.insets.left + ZONE_MARGIN,
+		maxf(0.0, view.y - box_size.y - _profile.insets.bottom - ZONE_MARGIN))
+
 # Centre the box in the window; if that meets a reserved rectangle (plus the
 # margin), move it down below that rectangle, then keep it inside the window.
 func _reposition() -> void:
+	if _profile.compact:
+		_reposition_sheet()
+		return
 	_panel_box.reset_size()
 	var box_size := _panel_box.get_combined_minimum_size().max(_panel_box.size)
 	var view := get_viewport_rect().size if is_inside_tree() else size

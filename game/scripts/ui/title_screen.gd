@@ -38,6 +38,8 @@ func _ready() -> void:
 	# Before the --skip-menu branch too: the window cannot be dragged below the
 	# legibility floor from the first screen on (ATT-148). It persists across scenes.
 	WindowFloor.apply(get_window())
+	# Phones and tablets: a dp-based canvas that fills the screen (C46). Desktop is left alone.
+	PhoneLayout.apply(get_window())
 
 	if should_skip_menu(OS.get_cmdline_user_args()):
 		# Deferred: changing scene during another node's _ready() frees this
@@ -58,8 +60,16 @@ func _ready() -> void:
 
 	credits = CreditsScreen.new()
 	add_child(credits)
+	_apply_layout()
+	get_window().size_changed.connect(_apply_layout)
 
 	_log(READY_LOG_LINE)
+
+## Re-fit the canvas and the touch targets when the window changes (a rotation, a resize).
+func _apply_layout() -> void:
+	var profile := PhoneLayout.apply(get_window())
+	if profile.touch:
+		PhoneLayout.enforce_touch_targets(self)
 
 ## Whether the given user args ask to bypass the menu. Static and pure so the
 ## smoke test's contract is asserted in the suite, not only in CI.

@@ -21,6 +21,11 @@ const NO_MARK := "  "
 const PANEL_MARGIN := 48.0
 const DISABLED_COLOR := Color(0.55, 0.55, 0.55)
 const ENABLED_COLOR := Color(1.0, 1.0, 1.0)
+const CLOSE_LABEL := "Close"
+const BUY_LABEL := "Buy"
+const SHEET_BUTTON_SEPARATION := 8
+## On a phone the panel is a bottom sheet: this much of the screen's height stays clear above it.
+const SHEET_TOP_FRACTION := 0.12
 const BACKDROP_COLOR := Color(0.05, 0.08, 0.06, 0.94)
 
 var is_open := false
@@ -37,6 +42,11 @@ var _product_labels: Array[Label] = []
 var _status_label: Label
 var _body: RichTextLabel
 var _hint_label: Label
+var _profile := PhoneLayout.Profile.new()
+var _margin: MarginContainer
+var _backdrop: ColorRect
+var _close_button: Button
+var _buy_buttons: Array[Button] = []
 
 ## Bind the manager and economy of the loaded world. Call again after a load, which
 ## replaces both.
@@ -62,6 +72,35 @@ func apply_text_scale() -> void:
 	_set_font_size(_status_label, TextScale.BODY)
 	_body.add_theme_font_size_override("normal_font_size", TextScale.size(TextScale.BODY))
 	_set_font_size(_hint_label, TextScale.SMALL)
+	for button: Button in [_close_button] + _buy_buttons:
+		button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
+
+## Fit the panel to the device (C46): touch devices get Buy and Close buttons; a phone gets a
+## bottom sheet inside the safe area, with the dimmed map above it (tap there to close).
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_profile = profile
+	_close_button.visible = profile.touch
+	for button: Button in _buy_buttons:
+		button.visible = profile.touch
+	_hint_label.visible = not profile.touch
+	if profile.compact:
+		var top := get_viewport_rect().size.y * SHEET_TOP_FRACTION if is_inside_tree() \
+				else size.y * SHEET_TOP_FRACTION
+		_set_margins(profile.insets.left + PANEL_MARGIN / 2.0, top + profile.insets.top,
+				profile.insets.right + PANEL_MARGIN / 2.0, profile.insets.bottom + PANEL_MARGIN / 2.0)
+	else:
+		_set_margins(PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
+	apply_text_scale()
+
+## The Close button, the Buy buttons and the sheet margins, for tests.
+func close_button() -> Button:
+	return _close_button
+
+func buy_buttons() -> Array[Button]:
+	return _buy_buttons
+
+func sheet_top() -> float:
+	return float(_margin.get_theme_constant("margin_top"))
 
 ## Show the panel with the selection back on the first product.
 func open() -> void:
@@ -151,6 +190,7 @@ func refresh() -> void:
 		_product_labels[i].text = product_row_text(i)
 		_product_labels[i].add_theme_color_override("font_color",
 				ENABLED_COLOR if is_product_enabled(i) else DISABLED_COLOR)
+		_buy_buttons[i].disabled = not is_product_enabled(i)
 	_status_label.text = status_text
 	_body.text = details_text()
 
@@ -175,6 +215,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			return   # not ours; Main's modal guard still swallows it
 	if is_inside_tree():   # no viewport when built bare in tests
 		get_viewport().set_input_as_handled()
+
+## A tap on the dimmed map above the bottom sheet closes it, as Escape does.
+func _gui_input(event: InputEvent) -> void:
+	if not is_open or not _profile.compact:
+		return
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT and event.position.y < sheet_top():
+		close()
+		accept_event()
+
+func _on_buy_button_pressed(index: int) -> void:
+	selected = index
+	buy_selected()
+
+func _make_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE   # Enter buys the selected row; a focused button must not steal it
+	button.visible = false
+	return button
+
+func _set_margins(left: float, top: float, right: float, bottom: float) -> void:
+	_margin.add_theme_constant_override("margin_left", int(left))
+	_margin.add_theme_constant_override("margin_top", int(top))
+	_margin.add_theme_constant_override("margin_right", int(right))
+	_margin.add_theme_constant_override("margin_bottom", int(bottom))
 
 func _set_font_size(label: Label, base: int) -> void:
 	label.add_theme_font_size_override("font_size", TextScale.size(base))
@@ -222,32 +288,55 @@ func _build_ui() -> void:
 	# clicks fall through to the world beneath it.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-	var backdrop := ColorRect.new()
-	backdrop.color = BACKDROP_COLOR
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(backdrop)
+	_backdrop = ColorRect.new()
+	_backdrop.color = BACKDROP_COLOR
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE   # taps are read in _gui_input
+	add_child(_backdrop)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, int(PANEL_MARGIN))
-	add_child(margin)
+	_margin = MarginContainer.new()
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_set_margins(PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
+	add_child(_margin)
 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
-	margin.add_child(column)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_margin.add_child(column)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", int(PANEL_MARGIN / 2.0))
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(header)
 
 	_title_label = Label.new()
 	_title_label.text = TITLE
-	column.add_child(_title_label)
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_title_label)
 
 	_budget_label = Label.new()
-	column.add_child(_budget_label)
+	header.add_child(_budget_label)
 
-	for _product in PRODUCTS:
+	# Touch twin of I / Escape. Hidden on a keyboard-only device, where the hint line says it.
+	_close_button = _make_button(CLOSE_LABEL)
+	_close_button.pressed.connect(close)
+	header.add_child(_close_button)
+
+	for index in PRODUCTS.size():
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", SHEET_BUTTON_SEPARATION)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(line)
 		var row := Label.new()
-		column.add_child(row)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(row)
 		_product_labels.append(row)
+		# Touch twin of Up / Down / Enter: picking a row and buying it in one tap.
+		var buy := _make_button(BUY_LABEL)
+		buy.pressed.connect(_on_buy_button_pressed.bind(index))
+		line.add_child(buy)
+		_buy_buttons.append(buy)
 
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

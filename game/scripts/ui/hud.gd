@@ -26,6 +26,10 @@ extends BaseScreen
 signal hint_dismissed()
 ## The player picked a speed (button or key) on the TimeControls row.
 signal time_speed_selected(multiplier: float)
+## The on-screen twins of the keyboard (C46): the Menu button, and Enter / Escape in build mode.
+signal menu_pressed()
+signal build_confirm_pressed()
+signal build_cancel_pressed()
 
 const MESSAGE_FADE_SECONDS := 4.0
 const CUE_FLASH_SECONDS := 1.2
@@ -76,6 +80,21 @@ var _donation_label: Label
 var _hint_panel: PanelContainer
 var _hint_label: Label
 var _hint_button: Button
+## C46 phone layout: one top bar replaces the two top corner panels; touch devices get buttons.
+const MENU_LABEL := "Menu"
+const CONFIRM_LABEL := "Confirm"
+const CANCEL_LABEL := "Cancel"
+const BAR_SEPARATION := 12
+
+var _profile := PhoneLayout.Profile.new()
+var _bar_panel: PanelContainer
+var _bar_row: HFlowContainer
+var _bar_spacer: Control
+var _menu_button: Button
+var _build_buttons: HBoxContainer
+var _confirm_button: Button
+var _cancel_button: Button
+var _build_open := false
 var _message_timer := 0.0
 var _cue_timer := 0.0
 
@@ -105,6 +124,11 @@ func _build_ui() -> void:
 	_donation_label = _add_label(MONEY_COLOR, _resource_stack)
 	_donation_label.hide()   # nothing to show until a donation arrives
 
+	_menu_button = _make_button(MENU_LABEL, menu_pressed)
+	_menu_button.hide()   # touch devices only: the pause menu is the on-screen twin of F1, F5, F9 and the text-size keys
+	_resource_stack.add_child(_menu_button)
+	_build_bar()
+
 	_toast_stack = _add_zone(Control.PRESET_BOTTOM_RIGHT)
 	_toast_panel = _toast_stack.get_parent() as PanelContainer
 	_toast_panel.hide()   # shown only while a toast is up
@@ -117,6 +141,18 @@ func _build_ui() -> void:
 	_build_keys_label.text = BUILD_KEYS_TEXT
 	_build_keys_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_build_keys_label.hide()   # shown with the status readout
+
+	_build_buttons = HBoxContainer.new()
+	_build_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_buttons.add_theme_constant_override("separation", CUE_ROW_SEPARATION)
+	_build_buttons.hide()   # touch devices: Enter and Escape in build mode
+	_toast_stack.add_child(_build_buttons)
+	_confirm_button = _make_button(CONFIRM_LABEL, build_confirm_pressed)
+	_confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_buttons.add_child(_confirm_button)
+	_cancel_button = _make_button(CANCEL_LABEL, build_cancel_pressed)
+	_cancel_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_buttons.add_child(_cancel_button)
 
 	_milestone_label = _add_label(MilestoneTrack.BANNER_COLOR, _toast_stack)
 	_milestone_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -168,6 +204,8 @@ func apply_text_scale() -> void:
 	var largest_step: bool = TextScale.step() == TextScale.STEPS.size() - 1
 	_set_font_size(_hint_label, TextScale.SMALL if largest_step else TextScale.BODY)
 	_hint_button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
+	for button: Button in [_menu_button, _confirm_button, _cancel_button]:
+		button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
 	_hint_label.custom_minimum_size.x = TextScale.size(HINT_WIDTH_BASE)
 	_cue_icon.custom_minimum_size = Vector2.ONE * TextScale.size(roundi(CUE_ICON_BASE_SIZE))
 	_toast_stack.custom_minimum_size.x = TextScale.size(TOAST_WIDTH_BASE)
@@ -207,13 +245,15 @@ func handle_time_key(keycode: Key) -> bool:
 func set_build_status(text: String) -> void:
 	_build_status_label.text = text
 	_build_status_label.show()
-	_build_keys_label.show()
+	_build_open = true
+	_refresh_build_controls()
 	_refresh_toast_panel()
 
 ## Hide the build-mode readout (build mode closed).
 func clear_build_status() -> void:
 	_build_status_label.hide()
-	_build_keys_label.hide()
+	_build_open = false
+	_refresh_build_controls()
 	_refresh_toast_panel()
 
 ## Show a first-time hint in the banner until the player dismisses it.
@@ -258,7 +298,101 @@ func _build_hint_banner() -> void:
 ## The top-left (clock) and top-right (resources) panels in screen pixels: the
 ## space the map's header zone sits between (ATT-168).
 func top_zone_rects() -> Array[Rect2]:
+	if _profile.compact:
+		return [_bar_panel.get_global_rect()]
 	return [_clock_panel.get_global_rect(), _resource_panel.get_global_rect()]
+
+## Fit the HUD to the device (C46): on a phone the clock, speeds, milestone, budget and Menu share
+## one top bar and the calendar collapses; touch devices get the Menu button and, in build mode,
+## Confirm and Cancel; every zone stays inside the safe area.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_profile = profile
+	_calendar.set_compact(profile.compact)
+	_move_to_bar(profile.compact)
+	_menu_button.visible = profile.touch
+	_refresh_build_controls()
+	PhoneLayout.pin(_clock_panel, Control.PRESET_TOP_LEFT, STACK_MARGIN, profile.insets)
+	PhoneLayout.pin(_resource_panel, Control.PRESET_TOP_RIGHT, STACK_MARGIN, profile.insets)
+	PhoneLayout.pin(_toast_panel, Control.PRESET_BOTTOM_RIGHT, STACK_MARGIN, profile.insets)
+	PhoneLayout.pin(_bar_panel, Control.PRESET_TOP_WIDE, STACK_MARGIN, profile.insets)
+	_clock_panel.visible = not profile.compact
+	_resource_panel.visible = not profile.compact
+	_bar_panel.visible = profile.compact
+	apply_text_scale()
+
+## The Menu button, for tests and for Main to place the pause menu from.
+func menu_button() -> Button:
+	return _menu_button
+
+## The build-mode Confirm and Cancel buttons, for tests.
+func build_buttons() -> Array[Button]:
+	return [_confirm_button, _cancel_button]
+
+## The compact top bar, for tests.
+func top_bar() -> Control:
+	return _bar_panel
+
+## The time controls' buttons by multiplier, for tests.
+func speed_buttons() -> Dictionary:
+	return _time_controls.speed_buttons()
+
+## The calendar, for tests.
+func calendar() -> SeasonCalendar:
+	return _calendar
+
+## Whether the Enter / Escape hint line or the on-screen buttons are showing, by the device.
+func _refresh_build_controls() -> void:
+	_build_keys_label.visible = _build_open and not _profile.touch
+	_build_buttons.visible = _build_open and _profile.touch
+
+func _build_bar() -> void:
+	_bar_panel = PanelContainer.new()
+	_bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = PANEL_COLOR
+	style.set_corner_radius_all(PANEL_CORNER_RADIUS)
+	style.set_content_margin_all(PANEL_PADDING)
+	_bar_panel.add_theme_stylebox_override("panel", style)
+	_bar_panel.grow_vertical = Control.GROW_DIRECTION_END
+	_bar_panel.hide()
+	add_child(_bar_panel)
+	# A flow, not a box: one row at 100% text, and it wraps rather than overflows at the larger steps.
+	_bar_row = HFlowContainer.new()
+	_bar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar_row.add_theme_constant_override("h_separation", BAR_SEPARATION)
+	_bar_row.add_theme_constant_override("v_separation", STACK_SEPARATION)
+	_bar_panel.add_child(_bar_row)
+	_bar_spacer = Control.new()
+	_bar_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+# Reparent the clock, speeds, milestone, budget and Menu into the bar, or back to their corner stacks.
+func _move_to_bar(on: bool) -> void:
+	if on == (_calendar.get_parent() == _bar_row):
+		return
+	if on:
+		_donation_label.hide()
+		for node: Node in [_calendar, _time_controls, _milestone_track]:
+			node.reparent(_bar_row, false)
+		_bar_row.add_child(_bar_spacer)
+		for node: Node in [_budget_label, _menu_button]:
+			node.reparent(_bar_row, false)
+	else:
+		_bar_row.remove_child(_bar_spacer)
+		var order: Array[Node] = [_calendar, _time_controls, _milestone_track]
+		for i in order.size():
+			order[i].reparent(_clock_stack, false)
+			_clock_stack.move_child(order[i], i)
+		_budget_label.reparent(_resource_stack, false)
+		_resource_stack.move_child(_budget_label, 0)
+		_menu_button.reparent(_resource_stack, false)
+
+func _make_button(text: String, pressed_signal: Signal) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE   # Enter confirms a build; a focused button must not steal it
+	button.pressed.connect(func() -> void: pressed_signal.emit())
+	return button
 
 func _on_time_controls_speed_selected(multiplier: float) -> void:
 	time_speed_selected.emit(multiplier)
@@ -336,7 +470,7 @@ func set_budget(balance: int) -> void:
 ## Show the most recent donation; call on `donation_received`. A zero amount
 ## (a fresh game, or a save with no donation yet) keeps the label hidden.
 func set_last_donation(amount: int) -> void:
-	_donation_label.visible = amount > 0
+	_donation_label.visible = amount > 0 and not _profile.compact   # the phone bar has no room for it
 	_donation_label.text = "Last donation: $%d" % amount
 
 func _process(delta: float) -> void:

@@ -58,6 +58,9 @@ const COLOR_LABEL_SCRIM := Color(0.0, 0.0, 0.0, 0.45)   # legibility backing ove
 const CARD_TEXT_INSET := 8.0
 const CARD_MAX_NAME_LINES := 3
 const HEADER_MARGIN := 12.0                       # gap under the header zone before the grid
+const EXIT_LABEL := "Exit map"
+## A HUD zone wider than this share of the screen is a top bar, not a corner panel (C46).
+const FULL_WIDTH_ZONE_FRACTION := 0.7
 ## The header's own zone (ATT-168): top-centre, between the HUD's clock panel and
 ## budget panel, on a backing like theirs. Its edges come from the HUD panels'
 ## real rectangles (`attach_reserved_zones`), never from a fixed pixel.
@@ -82,6 +85,8 @@ const TOUCH_TOOLTIP_CLEARANCE := 48.0
 ## How far left of the finger a touch tooltip starts, so it centres roughly on it.
 const TOUCH_TOOLTIP_LEFT := 40.0
 
+var _profile := PhoneLayout.Profile.new()
+var _exit_button: Button
 var mode := Mode.INACTIVE
 var zoom := ZOOM_MIN
 var focused_sub_area_id := 0
@@ -135,6 +140,7 @@ var _touch_inspect := false
 var _saved_framing: Dictionary = {}
 
 func _ready() -> void:
+	_build_exit_button()
 	var bus := get_node_or_null("/root/EventBus")
 	if bus:
 		bus.sub_area_unlocked.connect(_on_event_bus_sub_area_unlocked)
@@ -144,6 +150,31 @@ func _ready() -> void:
 		if registry:
 			setup(registry.sub_areas)
 	hide()
+
+## Fit the screen to the device (C46): touch devices get an on-screen Exit button (Escape's twin)
+## and the header says "tap" and "pinch"; the header and the cards keep inside the safe area.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_profile = profile
+	_build_exit_button()
+	_exit_button.visible = profile.touch
+	PhoneLayout.pin(_exit_button, Control.PRESET_BOTTOM_LEFT, Hud.STACK_MARGIN, profile.insets)
+	_exit_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	queue_redraw()
+
+## The on-screen Exit button, for tests.
+func exit_button() -> Button:
+	return _exit_button
+
+func _build_exit_button() -> void:
+	if _exit_button != null:
+		return
+	_exit_button = Button.new()
+	_exit_button.text = EXIT_LABEL
+	_exit_button.focus_mode = Control.FOCUS_NONE
+	_exit_button.visible = false
+	_exit_button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
+	_exit_button.pressed.connect(exit_selection_mode)
+	add_child(_exit_button)
 
 ## Provide sub-area records (id → record, the SpeciesRegistry.sub_areas shape)
 ## and derive the starting lock state from each record's `starts_unlocked`.
@@ -677,6 +708,11 @@ func _draw_hover_tooltip(font: Font) -> void:
 ## and keeps the px/tile readout and the Esc hint (ATT-176).
 func _header_text() -> String:
 	var area_name := String(_sub_areas.get(focused_sub_area_id, {}).get("name", str(focused_sub_area_id)))
+	if _profile.touch:
+		if mode == Mode.WORLD:
+			return "%s — pinch to zoom in, then pick a road to cross (%.1f px/tile)" \
+					% [area_name, tile_px()]
+		return "%s — tap a road to pick it (%.1f px/tile) · pinch to zoom" % [area_name, tile_px()]
 	if mode == Mode.WORLD:
 		return "%s — zoom in to pick a road to cross (%.1f px/tile) · Esc to exit" \
 				% [area_name, tile_px()]
@@ -688,14 +724,17 @@ func _header_text() -> String:
 ## Returns { rect: Rect2, text_width: float, panels_bottom: float } (the lowest edge of the HUD panels, 0 when none). Without HUD panels it spans the
 ## control between the HUD margins.
 func _header_zone(font: Font, header: String, width: float) -> Dictionary:
-	var left := Hud.STACK_MARGIN
-	var right := width - Hud.STACK_MARGIN
+	var left := Hud.STACK_MARGIN + _profile.insets.left
+	var right := width - Hud.STACK_MARGIN - _profile.insets.right
+	var top := Hud.STACK_MARGIN + _profile.insets.top
 	var panels_bottom := 0.0
 	if _reserved_zones.is_valid():
 		var zones: Array = _reserved_zones.call()
 		for zone: Rect2 in zones:
 			panels_bottom = maxf(panels_bottom, zone.end.y)
-			if zone.get_center().x < width * 0.5:
+			if zone.size.x > width * FULL_WIDTH_ZONE_FRACTION:
+				top = maxf(top, zone.end.y + HEADER_ZONE_GAP)   # the phone's top bar: sit below it
+			elif zone.get_center().x < width * 0.5:
 				left = maxf(left, zone.end.x + HEADER_ZONE_GAP)
 			else:
 				right = minf(right, zone.position.x - HEADER_ZONE_GAP)
@@ -705,7 +744,7 @@ func _header_zone(font: Font, header: String, width: float) -> Dictionary:
 	var text_width := right - left - pad * 2.0
 	var header_h := font.get_multiline_string_size(header, HORIZONTAL_ALIGNMENT_CENTER,
 			text_width, TextScale.size(TextScale.SMALL)).y
-	return { "rect": Rect2(left, Hud.STACK_MARGIN, right - left, header_h + pad * 2.0),
+	return { "rect": Rect2(left, top, right - left, header_h + pad * 2.0),
 			"text_width": text_width, "panels_bottom": panels_bottom }
 
 # Header zone, and the card grid it pushes down: card size scales with TextScale,

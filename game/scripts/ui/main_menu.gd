@@ -56,6 +56,8 @@ func apply_text_scale() -> void:
 		button.custom_minimum_size = TEXT_SIZE_BUTTON_MIN_SIZE * TextScale.factor()
 	_text_smaller_button.disabled = TextScale.step() <= 0
 	_text_larger_button.disabled = TextScale.step() >= TextScale.STEPS.size() - 1
+	if PhoneLayout.is_touch_device():
+		PhoneLayout.enforce_touch_targets(self)   # the sizes above reset the 44 pt floor
 
 ## Stamp the build's own version into the corner. Sourced from the engine at
 ## runtime rather than a constant, for the same reason the credits screen

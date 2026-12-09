@@ -91,6 +91,13 @@ const TITLE_TEXT := "Snowpack Survey — wolverine den site"
 const INTRO_TEXT := "You have dug a pit at a candidate natal-den site. Read the " \
 		+ "layers with the three tools, then judge whether this snow will hold a " \
 		+ "den — and still be here in May."
+## On-screen twins of the 1 / 2 / 3, R and Escape keys; the verdict buttons already twin V / M / N.
+const TOUCH_ACTIONS: Array = [
+	["probe", "Probe"], ["crystal_card", "Crystal card"], ["hardness_test", "Hardness"],
+	["new_site", "New site"], ["close", "Close"],
+]
+## Panel margin on a phone, in logical px: the safe-area inset is added to it.
+const PHONE_MARGIN := 16.0
 const CONTROLS_TEXT := "1 probe · 2 crystal card · 3 hardness test · click the pit to " \
 		+ "apply · V/M/N or the buttons to call it · R new site · Esc close"
 const TOOL_NAMES := {
@@ -142,6 +149,9 @@ var _date_label: Label
 var _tool_label: Label
 var _result_label: Label
 var _controls_label: Label
+var _margin: MarginContainer
+var _touch_row: HBoxContainer
+var _touch_buttons: Dictionary = {}   # action name -> Button
 var _verdict_buttons: Dictionary = {}
 
 # --- lifecycle -----------------------------------------------------------------------------
@@ -159,7 +169,7 @@ func _ready() -> void:
 func apply_text_scale() -> void:
 	for label: Label in _label_bases:
 		label.add_theme_font_size_override("font_size", TextScale.size(_label_bases[label]))
-	for button: Button in _verdict_buttons.values():
+	for button: Button in _verdict_buttons.values() + _touch_buttons.values():
 		button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
 	_legend_area.custom_minimum_size = Vector2(0.0, _legend_height_px())
 	_banner_area.custom_minimum_size = Vector2(0.0, BANNER_HEIGHT * TextScale.factor())
@@ -595,10 +605,10 @@ func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var margin := MarginContainer.new()
+	_margin = margin
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, int(PANEL_MARGIN))
+	PhoneLayout.set_margins(margin, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
 	add_child(margin)
 
 	var row := HBoxContainer.new()
@@ -685,8 +695,48 @@ func _build_ui() -> void:
 	_controls_label.add_theme_color_override("font_color", ALPINE_ROCK)
 	sidebar.add_child(_controls_label)
 
+	_touch_row = HBoxContainer.new()
+	_touch_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_row.visible = false
+	sidebar.add_child(_touch_row)
+	for entry: Array in TOUCH_ACTIONS:
+		var button := PhoneLayout.touch_button(String(entry[1]))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_on_touch_action.bind(String(entry[0])))
+		_touch_row.add_child(button)
+		_touch_buttons[String(entry[0])] = button
+
 	apply_text_scale()
 	hide()
+
+## Fit the minigame to the device (C46): touch devices get buttons for the tool, new-site and close
+## keys and drop the key hints; margins keep clear of the safe area.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_touch_row.visible = profile.touch
+	_controls_label.visible = not profile.touch
+	if profile.compact:
+		PhoneLayout.set_margins(_margin, profile.insets.left + PHONE_MARGIN, profile.insets.top + PHONE_MARGIN,
+				profile.insets.right + PHONE_MARGIN, profile.insets.bottom + PHONE_MARGIN)
+	else:
+		PhoneLayout.set_margins(_margin, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
+	apply_text_scale()
+
+## The on-screen buttons by action name (probe, crystal_card, hardness_test, new_site, close), for tests.
+func touch_buttons() -> Dictionary:
+	return _touch_buttons
+
+func _on_touch_action(action: String) -> void:
+	match action:
+		"probe":
+			select_tool(Tool.PROBE)
+		"crystal_card":
+			select_tool(Tool.CRYSTAL_CARD)
+		"hardness_test":
+			select_tool(Tool.HARDNESS_TEST)
+		"new_site":
+			start(_seed_value + 1)
+		"close":
+			close()
 
 func _make_label(text: String, base_size: int) -> Label:
 	var label := Label.new()
