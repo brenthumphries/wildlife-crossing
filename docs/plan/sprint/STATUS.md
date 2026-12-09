@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T04:42-06:00. 8 blocked, 12 done, 7 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T04:52-06:00. 8 blocked, 13 done, 6 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -29,7 +29,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T04:42-06:00. 8 blocked, 12 
 | C59 Model the crossings, roads, railway, fences and props | art | 2 | done | #164 |  |
 | C50 Build the corridor-scale world map from real terrain | map | 2 | blocked |  | dependency C56 is blocked |
 | V21 Verify on the iOS Simulator and an Android emulator: boot, play loop, frame time, memory | mobile | 1 | blocked |  | dependency C46 is blocked |
-| C62 Make the app icons and splash for all six platforms in Blender | art | 2 | open |  |  |
+| C62 Make the app icons and splash for all six platforms in Blender | art | 2 | done | #165 |  |
 | C60 Make the eight species as low-poly models rendered to billboard sprite sheets | art | 3 | open |  |  |
 | C61 Add lighting and the seasonal grade | art | 3 | open |  |  |
 | V22 Check the 3D view for parity with 2D and record the result | 3d | 2 | blocked |  | dependency C56 is blocked |
