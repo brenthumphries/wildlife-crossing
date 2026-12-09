@@ -1,6 +1,6 @@
 ## Placeholder 3D renderer (ADR 0023 step 5): the loaded sub-area as one
 ## MultiMesh of pointy-top hex prisms coloured by the 2D renderer's
-## `tile_color` rules, the representative agent pool as camera-facing quads
+## `tile_color` rules, the representative agent pool as camera-facing species sprites
 ## moving with render interpolation, one directional light and an ambient
 ## fill. It only visualises the Simulation, which stays authoritative.
 class_name WorldRenderer3D
@@ -12,11 +12,6 @@ const SKIRT := SimulationConstants.HEX_SKIRT
 ## thin seam of shadow shows where hexes meet. Real tile assets (C57, C58)
 ## are built to the full HEX_FLAT_TO_FLAT and do not use it.
 const PLACEHOLDER_PRISM_SCALE := 0.94
-## Agent quads: their size and how high their centre floats over a tile top.
-## C60 replaces them with billboarded species sprites.
-const AGENT_QUAD_SIZE := 0.7
-const AGENT_HOVER_HEIGHT := 0.45
-const AGENT_COLOR := Color.WHITE
 ## The sun: degrees below the horizon and around the vertical axis, colour and strength.
 const SUN_PITCH_DEG := -50.0
 const SUN_YAW_DEG := -35.0
@@ -66,7 +61,8 @@ var hotspot_area_id := 0
 ## view and the camera rig share it so picking and framing see what is drawn.
 var terrain := TerrainHeights.new()
 var tiles: MultiMeshInstance3D
-var agents: MultiMeshInstance3D
+## Draws the agent pool as billboarded species sprites (C60).
+var agents: AgentBillboards
 var sun: DirectionalLight3D
 var base: MeshInstance3D
 ## One MultiMesh per model in use, by model name ("tile_forest", ...). A tile
@@ -88,10 +84,7 @@ func _ready() -> void:
 	base = MeshInstance3D.new()
 	base.name = "Base"
 	add_child(base)
-	agents = MultiMeshInstance3D.new()
-	agents.name = "Agents"
-	agents.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	agents.multimesh = _new_multimesh(_agent_mesh(), _agent_material())
+	agents = AgentBillboards.new()
 	add_child(agents)
 	var bus := get_node_or_null("/root/EventBus")
 	if bus:
@@ -315,19 +308,7 @@ static func build_prism_mesh(flat_to_flat: float, skirt: float) -> ArrayMesh:
 	return st.commit()
 
 func _update_agents() -> void:
-	var mm := agents.multimesh
-	var living: Array = []
-	for a: Dictionary in sim.agents:
-		if a["alive"]:
-			living.append(a)
-	if mm.instance_count < living.size():
-		mm.instance_count = living.size()
-	mm.visible_instance_count = living.size()
-	var alpha := sim.tick_fraction()
-	var lift := Vector3(0.0, AGENT_HOVER_HEIGHT, 0.0)
-	for i in living.size():
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, agent_position(living[i], alpha, terrain) + lift))
-		mm.set_instance_color(i, AGENT_COLOR)
+	agents.update_agents(sim.agents, sim.tick_fraction(), terrain, get_viewport().get_camera_3d())
 
 func _new_multimesh(mesh: Mesh, material: Material) -> MultiMesh:
 	mesh.surface_set_material(0, material)
@@ -342,21 +323,6 @@ func _tile_material() -> StandardMaterial3D:
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
 	m.roughness = 1.0
-	return m
-
-func _agent_mesh() -> ArrayMesh:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(AGENT_QUAD_SIZE, AGENT_QUAD_SIZE)
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, quad.get_mesh_arrays())
-	return mesh
-
-func _agent_material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
 	return m
 
 func _build_environment() -> void:
