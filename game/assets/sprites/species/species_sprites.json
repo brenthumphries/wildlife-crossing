@@ -1,0 +1,43 @@
+{
+  "cell": 64,
+  "directions": 8,
+  "idle_frames": 6,
+  "walk_frames": 6,
+  "idle_fps": 3.0,
+  "walk_fps": 8.0,
+  "elevation_deg": 38.0,
+  "species": {
+    "grizzly_bear": {
+      "world_width": 3.1713,
+      "anchor": 0.323
+    },
+    "elk": {
+      "world_width": 3.9865,
+      "anchor": 0.21
+    },
+    "pronghorn": {
+      "world_width": 2.6672,
+      "anchor": 0.2197
+    },
+    "mountain_caribou": {
+      "world_width": 3.6777,
+      "anchor": 0.2135
+    },
+    "wolverine": {
+      "world_width": 1.7538,
+      "anchor": 0.3363
+    },
+    "gray_wolf": {
+      "world_width": 2.6185,
+      "anchor": 0.3052
+    },
+    "canada_lynx": {
+      "world_width": 1.5682,
+      "anchor": 0.2743
+    },
+    "bighorn_sheep": {
+      "world_width": 2.5507,
+      "anchor": 0.2592
+    }
+  }
+}
