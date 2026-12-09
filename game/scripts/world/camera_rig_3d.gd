@@ -24,6 +24,8 @@ var distance := (C.CAMERA_DISTANCE_MIN + C.CAMERA_DISTANCE_MAX) * 0.5
 ## The ground rectangle (x, z) the pivot is kept over; empty means unbounded.
 var bounds := Rect2()
 var camera: Camera3D
+## The height field the pivot rides and the camera stays above. Null is flat.
+var terrain: TerrainHeights
 
 # Pointer state for mouse drags.
 var _left_down := false
@@ -121,7 +123,7 @@ static func two_finger_delta(a0: Vector2, b0: Vector2, a1: Vector2, b1: Vector2)
 # --- state -------------------------------------------------------------------
 
 func set_pivot(p: Vector3) -> void:
-	pivot = clamp_pivot(p, bounds)
+	pivot = _on_terrain(clamp_pivot(p, bounds))
 	_apply()
 
 func set_distance(d: float) -> void:
@@ -153,17 +155,34 @@ func capture() -> Dictionary:
 	return { "pivot": pivot, "yaw": yaw, "pitch_deg": pitch_deg, "distance": distance }
 
 func restore(framing: Dictionary) -> void:
-	pivot = clamp_pivot(framing["pivot"], bounds)
+	pivot = _on_terrain(clamp_pivot(framing["pivot"], bounds))
 	yaw = framing["yaw"]
 	pitch_deg = clamp_pitch(framing["pitch_deg"])
 	distance = clamp_distance(framing["distance"])
 	_apply()
 
+## `p` with its height set to the terrain under it.
+func _on_terrain(p: Vector3) -> Vector3:
+	return Vector3(p.x, terrain.smooth_at(p.x, p.z) if terrain != null else 0.0, p.z)
+
+## The highest terrain within CAMERA_TERRAIN_CLEARANCE of (x, z), so a camera
+## beside a tall tile's wall is lifted as well as one above its top.
+func _terrain_below(x: float, z: float) -> float:
+	if terrain == null:
+		return 0.0
+	var reach := C.CAMERA_TERRAIN_CLEARANCE
+	var highest := terrain.surface_at(x, z)
+	for offset in [Vector2(reach, 0.0), Vector2(-reach, 0.0), Vector2(0.0, reach), Vector2(0.0, -reach)]:
+		highest = maxf(highest, terrain.surface_at(x + offset.x, z + offset.y))
+	return highest
+
 func _apply() -> void:
 	if camera == null:
 		return
-	camera.position = pivot + boom_offset(yaw, pitch_deg, distance)
-	camera.look_at_from_position(camera.position, pivot, Vector3.UP)
+	var at := pivot + boom_offset(yaw, pitch_deg, distance)
+	at.y = maxf(at.y, _terrain_below(at.x, at.z) + C.CAMERA_TERRAIN_CLEARANCE)
+	camera.position = at
+	camera.look_at_from_position(at, pivot, Vector3.UP)
 
 func _viewport_height() -> float:
 	if is_inside_tree():

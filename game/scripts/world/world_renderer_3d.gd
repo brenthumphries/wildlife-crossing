@@ -45,6 +45,9 @@ var segment_hover_tiles: Array[Vector2i] = []
 var information: InformationManager = null
 var hotspot_area_id := 0
 
+## The height of every tile, filled from the loaded world on each rebuild. The
+## view and the camera rig share it so picking and framing see what is drawn.
+var terrain := TerrainHeights.new()
 var tiles: MultiMeshInstance3D
 var agents: MultiMeshInstance3D
 var sun: DirectionalLight3D
@@ -88,11 +91,11 @@ func rebuild() -> void:
 	_tile_coords.clear()
 	if _built_world != null:
 		_tile_coords.assign(_built_world.all_coords())
+	terrain.load_world(_built_world)
 	var mm := tiles.multimesh
 	mm.instance_count = _tile_coords.size()
 	for i in _tile_coords.size():
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY,
-				WorldView3D.tile_centre(_tile_coords[i])))
+		mm.set_instance_transform(i, prism_transform(terrain, _tile_coords[i]))
 	_fit_base()
 	refresh_colors()
 
@@ -107,7 +110,15 @@ func _fit_base() -> void:
 	plane.material = m
 	base.mesh = plane
 	var centre := area.get_center()
-	base.position = Vector3(centre.x, -SKIRT, centre.y)
+	base.position = Vector3(centre.x, terrain.floor_height() - SKIRT, centre.y)
+
+## Where and how tall tile `c`'s prism is drawn: its centre on the raised top
+## surface, with the wall stretched from the mesh's SKIRT to the depth that
+## closes any gap to a lower neighbour. The top face is unaffected by the stretch.
+static func prism_transform(heights: TerrainHeights, c: Vector2i) -> Transform3D:
+	var origin := WorldView3D.tile_centre(c) + Vector3(0.0, heights.top(c), 0.0)
+	var basis := Basis.IDENTITY.scaled(Vector3(1.0, heights.skirt_depth(c) / SKIRT, 1.0))
+	return Transform3D(basis, origin)
 
 ## Recolour every tile from the world's current (seasonal) state and the
 ## completed crossings.
@@ -133,13 +144,19 @@ static func tile_fill(world: WorldData, covered: Dictionary, c: Vector2i) -> Col
 ## current one (render interpolation, ADR 0015). The previous tile is the
 ## path step before the current one; an agent with no step behind it sits
 ## on its tile.
-static func agent_position(a: Dictionary, alpha: float) -> Vector3:
-	var to := WorldView3D.tile_centre(a["coord"])
+static func agent_position(a: Dictionary, alpha: float, heights: TerrainHeights = null) -> Vector3:
+	var to := _surface_centre(a["coord"], heights)
 	var path: Array = a.get("path", [])
 	var idx := int(a.get("idx", 0))
 	if idx < 1 or idx >= path.size() or path[idx] != a["coord"]:
 		return to
-	return WorldView3D.tile_centre(path[idx - 1]).lerp(to, clampf(alpha, 0.0, 1.0))
+	return _surface_centre(path[idx - 1], heights).lerp(to, clampf(alpha, 0.0, 1.0))
+
+static func _surface_centre(c: Vector2i, heights: TerrainHeights) -> Vector3:
+	var p := WorldView3D.tile_centre(c)
+	if heights != null:
+		p.y = heights.top(c)
+	return p
 
 ## A pointy-top hexagonal prism: a top face at y = 0 that is `flat_to_flat`
 ## across its flat sides (which face +x and -x) and side walls `skirt` deep.
@@ -185,7 +202,7 @@ func _update_agents() -> void:
 	var alpha := sim.tick_fraction()
 	var lift := Vector3(0.0, AGENT_HOVER_HEIGHT, 0.0)
 	for i in living.size():
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, agent_position(living[i], alpha) + lift))
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, agent_position(living[i], alpha, terrain) + lift))
 		mm.set_instance_color(i, AGENT_COLOR)
 
 func _new_multimesh(mesh: Mesh, material: Material) -> MultiMesh:
