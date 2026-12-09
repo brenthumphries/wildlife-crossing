@@ -195,3 +195,26 @@ func test_an_autosave_survives_a_quick_save() -> void:
 	SaveManager.save(_payload_at(200, 2222), quick_path)
 	var auto_loaded: Dictionary = SaveManager.load_save(auto_path)
 	assert_eq(int((auto_loaded["economy"] as Dictionary)["budget"]), 1111, "the autosave is untouched by the quick save")
+
+# --- lifecycle slot (app pause / focus-out / close) --------------------------
+
+func test_lifecycle_slot_is_its_own_file() -> void:
+	assert_string_ends_with(SaveManager.lifecycle_path(), "/lifecycle.json", "named lifecycle")
+	assert_ne(SaveManager.lifecycle_path(), SaveManager.autosave_path(), "not the autosave")
+	assert_ne(SaveManager.lifecycle_path(), SaveManager.slot_path(SaveManager.QUICKSAVE_SLOT), "never the quick save")
+
+func test_lifecycle_notifications_are_recognised() -> void:
+	assert_true(SaveManager.is_lifecycle_notification(Node.NOTIFICATION_APPLICATION_PAUSED), "paused")
+	assert_true(SaveManager.is_lifecycle_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT), "focus out")
+	assert_true(SaveManager.is_lifecycle_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST), "close request")
+	assert_false(SaveManager.is_lifecycle_notification(Node.NOTIFICATION_READY), "ordinary notifications are ignored")
+
+func test_lifecycle_save_round_trips_and_continue_prefers_it_when_newer() -> void:
+	var lifecycle := _path + ".lifecycle"
+	SaveManager.save(_payload_at(100, 1000), _path)
+	assert_eq(SaveManager.save(_payload_at(200, 2000), lifecycle), "", "lifecycle write succeeds")
+	assert_eq(int((SaveManager.load_save(lifecycle)["economy"] as Dictionary)["budget"]), 2000, "state restored exactly")
+	assert_eq(SaveManager.newest_save_path([_path, lifecycle]), lifecycle, "newer lifecycle save wins")
+	SaveManager.save(_payload_at(300, 3000), _path)
+	assert_eq(SaveManager.newest_save_path([_path, lifecycle]), _path, "a newer manual save wins")
+	DirAccess.remove_absolute(lifecycle)
