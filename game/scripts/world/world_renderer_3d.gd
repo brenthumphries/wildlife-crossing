@@ -99,6 +99,7 @@ var _look: Dictionary = {}
 var _look_tween: Tween
 
 func _ready() -> void:
+	quality = SeasonLook.quality_from_args(LaunchArgs.user_args())
 	_build_environment()
 	tiles = MultiMeshInstance3D.new()
 	tiles.name = "Tiles"

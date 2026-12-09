@@ -36,6 +36,11 @@ func test_low_quality_drops_the_shadow_and_full_keeps_it() -> void:
 	assert_false(SeasonLook.shadows_at(SeasonLook.Quality.LOW))
 	assert_true(SeasonLook.shadows_at(SeasonLook.Quality.FULL))
 
+func test_launch_args_choose_the_quality() -> void:
+	assert_eq(SeasonLook.quality_from_args(PackedStringArray(["--lighting=full"])), SeasonLook.Quality.FULL)
+	assert_eq(SeasonLook.quality_from_args(PackedStringArray(["--lighting=low"])), SeasonLook.Quality.LOW)
+	assert_eq(SeasonLook.quality_from_args(PackedStringArray()), SeasonLook.default_quality())
+
 func test_the_renderer_follows_season_changed() -> void:
 	var main: Main = MAIN_SCENE.instantiate()
 	main.renderer_override = WorldView.RENDERER_3D

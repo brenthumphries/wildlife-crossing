@@ -49,6 +49,15 @@ static func look_for(season: String) -> Dictionary:
 static func default_quality() -> Quality:
 	return Quality.LOW if OS.has_feature("mobile") else Quality.FULL
 
+## The quality a `--lighting=full|low` launch arg asks for, else `default_quality()`.
+static func quality_from_args(args: PackedStringArray) -> Quality:
+	for arg in args:
+		if arg == "--lighting=full":
+			return Quality.FULL
+		if arg == "--lighting=low":
+			return Quality.LOW
+	return default_quality()
+
 ## Whether the sun casts a shadow at `quality`.
 static func shadows_at(quality: Quality) -> bool:
 	return quality == Quality.FULL

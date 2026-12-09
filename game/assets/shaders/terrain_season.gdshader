@@ -31,7 +31,9 @@ void fragment() {
 	// Green cover: leafy ground. Water (blue-led) and bare rock or earth (red-led) are left alone.
 	float green = smoothstep(0.0, 0.08, c.g - max(c.r, c.b) + 0.03);
 	float water = smoothstep(0.0, 0.06, c.b - c.r);
-	c = mix(c, c * (autumn_color / max(dot(autumn_color, vec3(0.33)), 0.001)) * 1.05, autumn * green);
+	float lum = dot(c, vec3(0.3, 0.5, 0.2));
+	// Dark conifer green still turns: lift the target so it reads as turning leaf, not dark olive.
+	c = mix(c, autumn_color * (0.4 + lum * 1.6), autumn * green * 0.6);
 	c = mix(c, mix(c, spring_color, 0.45), spring * green);
 	float up = smoothstep(0.35, 0.85, world_normal.y);
 	float height_cover = smoothstep(snow_line - snow_band, snow_line + snow_band, world_y);
