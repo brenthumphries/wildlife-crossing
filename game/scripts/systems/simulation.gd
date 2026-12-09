@@ -103,6 +103,12 @@ func _process(delta: float) -> void:
 		_tick_accum -= SimulationConstants.SIM_TICK_SECONDS
 		tick()
 
+## How far the clock is from the last tick toward the next, 0..1. A renderer
+## reads it to draw an agent between its previous and current tile; the
+## simulation itself never does.
+func tick_fraction() -> float:
+	return clampf(_tick_accum / SimulationConstants.SIM_TICK_SECONDS, 0.0, 1.0)
+
 ## One deterministic simulation step (architecture §4 per-tick order). Movement +
 ## mortality + crossing per tick; the heavy monthly demographic step is event-driven
 ## on the month boundary.
