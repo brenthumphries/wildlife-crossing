@@ -217,3 +217,10 @@ func test_2d_has_no_rotation_or_tilt_and_a_cameraless_view_ignores_intents() -> 
 	bare.pan_by(Vector2.ONE)
 	bare.zoom_by(2.0, Vector2.ZERO)
 	assert_eq(bare.on_screen_tile_px(), WorldView2D.TILE_FLAT_TO_FLAT_PX)
+
+# --- segment-zoom thresholds through the seam (C56) ---
+
+func test_the_2d_view_keeps_the_prd_thresholds() -> void:
+	var view := WorldView2D.new()
+	assert_eq(view.segment_zoom_activate_px(), float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX))
+	assert_eq(view.segment_zoom_deactivate_px(), float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX))

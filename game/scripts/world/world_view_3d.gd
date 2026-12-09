@@ -14,6 +14,9 @@ const ROW_SHEAR := 0.5
 ## camera's pitch limits keep every screen ray well below it.
 const LEVEL_RAY_EPSILON := 1e-4
 const FALLBACK_VIEWPORT_HEIGHT := CameraRig3D.FALLBACK_VIEWPORT_HEIGHT
+## Framing searches this many halvings for the boom that shows the asked size
+## when the terrain has lifted the camera (one part in 4096 of the boom).
+const FRAME_LIFT_SEARCH_STEPS := 12
 
 ## The rig this view frames through. Null leaves framing a no-op, which is
 ## what the pure tests use.
@@ -117,14 +120,44 @@ func frame_tiles(coords: Array, on_screen_tile_px: float) -> void:
 	if not coords.is_empty():
 		var centre := ground_bounds(coords).get_center()
 		rig.set_pivot(Vector3(centre.x, 0.0, centre.y))
-	rig.set_distance(distance_for_tile_px(on_screen_tile_px, viewport_height(),
-			SimulationConstants.CAMERA_FOV_DEG))
+	var boom := distance_for_tile_px(on_screen_tile_px, viewport_height(),
+			SimulationConstants.CAMERA_FOV_DEG)
+	rig.set_distance(boom)
+	# A camera lifted clear of the terrain sits farther from the focus than its
+	# boom. The focus distance grows with the boom, so search the shorter booms
+	# for the one whose camera ends up `boom` from the focus.
+	if focus_distance() <= rig.distance + LEVEL_RAY_EPSILON:
+		return
+	var short := SimulationConstants.CAMERA_DISTANCE_MIN
+	var long := rig.distance
+	for _i: int in FRAME_LIFT_SEARCH_STEPS:
+		rig.set_distance((short + long) * 0.5)
+		if focus_distance() > boom:
+			long = rig.distance
+		else:
+			short = rig.distance
+	rig.set_distance((short + long) * 0.5)
 
+## The tile size at the focus (the rig's pivot): a tile's flat-to-flat width
+## across the screen at the true camera-to-pivot distance, which is the boom
+## unless the terrain lifted the camera. Tilt and turn do not change it.
 func on_screen_tile_px() -> float:
 	if rig == null:
 		return tile_px_at_distance(SimulationConstants.CAMERA_DISTANCE_MIN,
 				FALLBACK_VIEWPORT_HEIGHT, SimulationConstants.CAMERA_FOV_DEG)
-	return tile_px_at_distance(rig.distance, viewport_height(), SimulationConstants.CAMERA_FOV_DEG)
+	return tile_px_at_distance(focus_distance(), viewport_height(), SimulationConstants.CAMERA_FOV_DEG)
+
+## How far the camera is from the point it looks at, in world units.
+func focus_distance() -> float:
+	if rig == null or rig.camera == null:
+		return SimulationConstants.CAMERA_DISTANCE_MIN
+	return rig.camera.position.distance_to(rig.pivot)
+
+func segment_zoom_activate_px() -> float:
+	return float(SimulationConstants.SEGMENT_ZOOM_3D_ACTIVATE_PX)
+
+func segment_zoom_deactivate_px() -> float:
+	return float(SimulationConstants.SEGMENT_ZOOM_3D_DEACTIVATE_PX)
 
 func capture_framing() -> Dictionary:
 	if rig == null:
