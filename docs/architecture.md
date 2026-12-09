@@ -57,6 +57,7 @@ table when implemented.
 | Save/load | `systems/save_manager.gd` | — | JSON, versioned, atomic ([ADR 0005](adr/0005-save-file-format.md)) |
 | Player settings | `systems/game_settings.gd` | — | `user://settings.cfg` (ConfigFile); text size today. Not part of the save |
 | Narrative/cultural content surfacing | `systems/narrative_manager.gd` | — | Unlock beats, land acknowledgment, entity briefs (data-driven) |
+| World view seam: tile → world, screen → tile, sub-area framing | `world/world_view.gd` (abstract), `world/world_view_2d.gd` | — | The one seam between the simulation and whatever draws it; every caller holds a `WorldView` and never a projection. The renderer is picked once by `--renderer=2d\|3d` (default 2d) in `Main` ([ADR 0023](adr/0023-3d-presentation-layer.md) step 4) |
 | UI: world map + selection mode | `ui/world_select_controller.gd` | `ui/WorldSelectMap.tscn` (selection mode) | Continuous zoom; locked-area treatment. Renamed from `WorldMap.tscn` to avoid the collision with the simulated `world/WorldMap.tscn` ([ADR 0013](adr/0013-scaffolding-conventions.md)) |
 | UI: connectivity overlay | `ui/connectivity_overlay.gd` | `ui/ConnectivityOverlay.tscn` | Orange→teal heatmap, 40% opacity |
 | UI: confirmation panel | `ui/confirm_panel.gd` | `ui/ConfirmPanel.tscn` | Segment label, budget, connectivity note |
