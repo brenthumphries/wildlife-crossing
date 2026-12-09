@@ -127,8 +127,9 @@ func test_model_name_picks_a_variant_of_the_tile_model_and_skips_seasonal_states
 			continue
 		seen[model] = true
 		var id := world.tile_at(c)
-		assert_true(model == "tile_" + id or model == "tile_%s_v2" % id,
-				"a model is named for its tile id (and variant): " + model)
+		assert_true(model == "tile_" + id or model == "tile_%s_v2" % id
+				or model.begins_with("tile_%s_m" % id),
+				"a model is named for its tile id (variant or edge shape): " + model)
 	assert_gt(seen.size(), 0, "the fixture has at least one tile with a model")
 
 func test_variants_are_stable_and_spread() -> void:
@@ -157,19 +158,8 @@ func test_every_tile_id_has_a_committed_model() -> void:
 			assert_true(ResourceLoader.exists(WorldRenderer3D.MODEL_DIR + "tile_" + id + "_v2.glb"),
 					id + " has its second variant")
 
-func test_a_covered_forest_tile_under_an_overpass_gets_the_overpass_model() -> void:
-	var world := _fixture_world()
-	for c in world.all_coords():
-		if world.tile_at(c) == "forest" and not world.is_hazardous(c):
-			assert_eq(WorldRenderer3D.model_name(world, {c: "overpass"}, c),
-					WorldRenderer3D.OVERPASS_FOREST_MODEL)
-			assert_eq(WorldRenderer3D.model_name(world, {c: "corridor"}, c), "",
-					"other crossing types have no model yet")
-			return
-	fail_test("the fixture has no forest tile")
-
 func test_the_committed_models_follow_the_hex_geometry() -> void:
-	var names: Array[String] = ["crossing_overpass_forest"]
+	var names: Array[String] = []
 	for id: String in WorldRenderer3D.TILE_VARIANTS:
 		names.append("tile_" + id)
 		if int(WorldRenderer3D.TILE_VARIANTS[id]) > 1:

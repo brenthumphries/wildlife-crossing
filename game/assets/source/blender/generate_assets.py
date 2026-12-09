@@ -169,6 +169,39 @@ class Builder:
         for k in range(4):
             self.face([corners[k], corners[(k + 1) % 4], apex], roof_code)
 
+    def rod(self, p0, p1, width, z, height, hex_code, top_code=None, ends=True):
+        """A box along the line p0 -> p1 (x, y), `width` across, standing on z. With
+        height 0 it is a flat ribbon (the top face only). `ends=False` leaves the end
+        faces off, for pieces that run on into the next tile (6 triangles, not 10)."""
+        dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+        length = math.hypot(dx, dy)
+        dx, dy = dx / length, dy / length
+        nx, ny = -dy * width / 2, dx * width / 2
+        z1 = z + height
+        def pt(p, side, zz):
+            return (p[0] + nx * side, p[1] + ny * side, zz)
+        self.face([pt(p0, -1, z1), pt(p1, -1, z1), pt(p1, 1, z1), pt(p0, 1, z1)],
+                  top_code or hex_code)
+        if height <= 0:
+            return
+        self.face([pt(p1, 1, z), pt(p0, 1, z), pt(p0, 1, z1), pt(p1, 1, z1)], hex_code)
+        self.face([pt(p0, -1, z), pt(p1, -1, z), pt(p1, -1, z1), pt(p0, -1, z1)], hex_code)
+        if ends:
+            self.face([pt(p1, -1, z), pt(p1, 1, z), pt(p1, 1, z1), pt(p1, -1, z1)], hex_code)
+            self.face([pt(p0, 1, z), pt(p0, -1, z), pt(p0, -1, z1), pt(p0, 1, z1)], hex_code)
+
+    def loft(self, sections, colours):
+        """Skin a ribbon along x. `sections` is [(x, [(y, z), ...])] in ascending x, every
+        profile running left to right over the top; `colours[i][j]` colours the face of
+        profile segment j between section i and i + 1."""
+        for i in range(len(sections) - 1):
+            x0, prof0 = sections[i]
+            x1, prof1 = sections[i + 1]
+            for j in range(len(prof0) - 1):
+                self.face([(x0, prof0[j][0], prof0[j][1]), (x1, prof1[j][0], prof1[j][1]),
+                           (x1, prof1[j + 1][0], prof1[j + 1][1]),
+                           (x0, prof0[j + 1][0], prof0[j + 1][1])], colours[i][j])
+
     def check_inside_hex(self, name):
         """Fail the build if any vertex leaves the hex (a decoration would cross a neighbour)."""
         axes = [(math.cos(math.radians(a)), math.sin(math.radians(a))) for a in (0, 60, 120)]
@@ -478,20 +511,316 @@ OVERPASS_DECK_HEIGHT = 0.5
 OVERPASS_DECK_RADIUS = HEX_RADIUS * 0.96
 
 
-def build_crossing_overpass_forest(v):
-    """A mid-span overpass tile for forest: forest ground, an earthen deck with a
-    mossy top, ramp-sloped sides, and saplings and ferns along the deck."""
-    rng = random.Random(5704)
+# --- C59: edge-joined pieces (road, railway, fence) --------------------------
+# A piece has an "arm" to each hex edge named by a six-bit mask. Edge e is at 60*e degrees
+# counter-clockwise from +x (edge 0 = east), so rotating a piece by k steps maps edge e to
+# e + k. Only one model per rotation class is built (the canonical mask, the smallest of
+# its six rotations); the renderer rotates it into place. This must match
+# TileOrientation in the game.
+EDGE_COUNT = 6
+
+
+def rotate_mask(mask, steps):
+    steps %= EDGE_COUNT
+    return ((mask << steps) | (mask >> (EDGE_COUNT - steps))) & 0b111111
+
+
+def canonical_mask(mask):
+    return min(rotate_mask(mask, k) for k in range(EDGE_COUNT))
+
+
+CANONICAL_MASKS = sorted({canonical_mask(m) for m in range(64)})
+ARM_REACH = HEX_FLAT_TO_FLAT / 2.0
+
+
+def arm_end(e, r):
+    a = math.radians(60 * e)
+    return (math.cos(a) * r, math.sin(a) * r)
+
+
+def arms_of(mask):
+    return [e for e in range(EDGE_COUNT) if mask >> e & 1]
+
+
+ROAD_WIDTH = 0.7
+ROAD_RISE = 0.03
+ROAD_LINE_RISE = 0.045
+ROAD_LINE_WIDTH = 0.07
+RAIL_BED_WIDTH = 0.62
+RAIL_GAUGE = 0.34
+FENCE_POST = 0.07
+FENCE_POST_HEIGHT = 0.42
+FENCE_RAIL = 0.035
+FENCE_RAIL_HEIGHTS = (0.14, 0.30)
+FENCE_POST_REACHES = (0.4, 0.8)
+
+
+def build_road_piece(mask):
+    """Asphalt ribbons from the hub to each arm's edge midpoint over a gravel verge,
+    with a yellow dash on every arm."""
     b = Builder()
-    b.tile_base(FOREST_MID)
-    foot = hex_corners(OVERPASS_DECK_RADIUS, 0.0)
-    deck = hex_corners(OVERPASS_DECK_RADIUS * 0.84, OVERPASS_DECK_HEIGHT)
-    b.ring_wall(foot, deck, EARTH)
-    b.cap(deck, MOSS)
-    for x, y in scatter(rng, 4, 0.5, 0.5):
-        b.conifer(x, y, OVERPASS_DECK_HEIGHT, rng.uniform(0.5, 0.7), FOREST_DEEP, FOREST_MID)
-    for x, y in scatter(rng, 5, 0.34, 0.55):
-        b.cone(x, y, OVERPASS_DECK_HEIGHT, 0.1, 0.12, 5, FOREST_MID, twist=rng.uniform(0, 1))
+    b.tile_base(GRAVEL)
+    for e in arms_of(mask):
+        b.rod((0, 0), arm_end(e, ARM_REACH), ROAD_WIDTH, ROAD_RISE, 0.0, ASPHALT)
+        b.rod(arm_end(e, 0.35), arm_end(e, 0.65), ROAD_LINE_WIDTH, ROAD_LINE_RISE, 0.0, ROAD_LINE)
+    return b
+
+
+def build_rail_piece(mask):
+    """A gravel bed with timber sleepers and two steel rails along each arm, over grass."""
+    b = Builder()
+    b.tile_base(GRASSLAND)
+    for e in arms_of(mask):
+        end = arm_end(e, ARM_REACH)
+        b.rod((0, 0), end, RAIL_BED_WIDTH, ROAD_RISE, 0.0, GRAVEL)
+        for reach in (0.25, 0.55, 0.85):
+            c = arm_end(e, reach)
+            a = math.radians(60 * e)
+            half = 0.25
+            b.rod((c[0] - math.cos(a + math.pi / 2) * half, c[1] - math.sin(a + math.pi / 2) * half),
+                  (c[0] + math.cos(a + math.pi / 2) * half, c[1] + math.sin(a + math.pi / 2) * half),
+                  0.09, ROAD_LINE_RISE, 0.0, TIMBER)
+        for side in (-1, 1):
+            a = math.radians(60 * e + 90)
+            off = (math.cos(a) * RAIL_GAUGE / 2 * side, math.sin(a) * RAIL_GAUGE / 2 * side)
+            b.rod(off, (end[0] + off[0], end[1] + off[1]), 0.04, ROAD_LINE_RISE, 0.04,
+                  RAIL_STEEL, ends=False)
+    return b
+
+
+def build_fence_piece(mask):
+    """Grass with a post at the hub and two rails and two posts along each arm."""
+    b = Builder()
+    b.tile_base(GRASSLAND)
+    post_points = [(0.0, 0.0)] + [arm_end(e, r) for e in arms_of(mask) for r in FENCE_POST_REACHES]
+    for e in arms_of(mask):
+        end = arm_end(e, ARM_REACH)
+        for z in FENCE_RAIL_HEIGHTS:
+            b.rod((0, 0), end, FENCE_RAIL, z, FENCE_RAIL, TIMBER, ends=False)
+    for x, y in post_points:
+        b.box(x, y, 0.0, FENCE_POST, FENCE_POST, FENCE_POST_HEIGHT, TIMBER)
+    return b
+
+
+# --- C59: crossings -----------------------------------------------------------
+# One model per type x biome x shape. The piece's axis is x: "" is a mid-span tile joined
+# to both x neighbours, "_end" is joined on -x and ramps or opens on +x, "_single" is a
+# whole structure on one tile. The renderer rotates the piece so its axis follows the span
+# (ADR 0016), so a span of n tiles reads as one structure.
+CROSSING_TYPES = ("overpass", "underpass", "corridor")
+CROSSING_BIOMES = ("forest", "grassland", "alpine")
+CROSSING_SHAPES = {"": "mid", "_end": "end", "_single": "single"}
+
+BIOME_LOOK = {
+    "forest": {"ground": FOREST_MID, "slope": EARTH, "deck": MOSS},
+    "grassland": {"ground": GRASSLAND, "slope": EARTH, "deck": GRASS_TAN},
+    "alpine": {"ground": ALPINE_GROUND, "slope": ALPINE_DARK, "deck": MOSS},
+}
+
+OVERPASS_HEIGHT = 0.5
+OVERPASS_FOOT = 0.52
+OVERPASS_TOP = 0.32
+OVERPASS_RAMP_START = 0.3
+OVERPASS_RAMP_TOP = 0.45
+UNDERPASS_HEIGHT = 0.3
+UNDERPASS_TOP_SCALE = 0.8
+UNDERPASS_FOOT_SCALE = 0.96
+CORRIDOR_HEIGHT = 0.12
+CORRIDOR_FOOT = 0.5
+CORRIDOR_TOP = 0.34
+CORRIDOR_TIP = 0.1
+
+
+def ribbon_profile(foot, top, height):
+    return [(-foot, 0.0), (-top, height), (top, height), (foot, 0.0)]
+
+
+def ribbon_sections(shape, flat_profile, end_profile, ramp_from):
+    """Sections of a ribbon along x and the x range of its flat top."""
+    if shape == "mid":
+        return [(-1.0, flat_profile), (1.0, flat_profile)], (-0.7, 0.7)
+    if shape == "end":
+        return [(-1.0, flat_profile), (ramp_from, flat_profile), (1.0, end_profile)], (-0.7, ramp_from - 0.1)
+    return [(-1.0, end_profile), (-ramp_from, flat_profile), (ramp_from, flat_profile),
+            (1.0, end_profile)], (-ramp_from + 0.1, ramp_from - 0.1)
+
+
+def decorate(b, rng, biome, span, z, half_width, count, gap):
+    """Plantings for a biome along the flat top of a structure."""
+    points = []
+    tries = 0
+    while len(points) < count and tries < 400:
+        tries += 1
+        x = rng.uniform(*span)
+        y = rng.uniform(-half_width, half_width)
+        if all(math.hypot(x - px, y - py) >= gap for px, py in points):
+            points.append((x, y))
+    for x, y in points:
+        if biome == "forest":
+            if rng.random() < 0.6:
+                b.conifer(x, y, z, rng.uniform(0.42, 0.55), FOREST_DEEP, FOREST_MID)
+            else:
+                b.cone(x, y, z, 0.1, 0.12, 5, FOREST_MID, twist=rng.uniform(0, 1))
+        elif biome == "grassland":
+            pick = rng.random()
+            if pick < 0.5:
+                b.cone(x, y, z, 0.1, rng.uniform(0.12, 0.2), 5, GRASSLAND, twist=rng.uniform(0, 1))
+            elif pick < 0.8:
+                b.cone(x, y, z, 0.12, 0.12, 5, SAGE_DARK, twist=rng.uniform(0, 1))
+            else:
+                b.cone(x, y, z, 0.05, 0.1, 4, FLOWER, twist=rng.uniform(0, 1))
+        else:
+            if rng.random() < 0.5:
+                b.rock(rng, x, y, z, 0.07, 0.07, ALPINE_ROCK, ALPINE_ROCK)
+            else:
+                b.cone(x, y, z, 0.06, 0.1, 4, FLOWER, twist=rng.uniform(0, 1))
+
+
+def build_overpass_crossing(biome, shape):
+    """An earthen vegetated deck 0.5 high on a ramped footing, planted for its biome
+    (art-direction section 4)."""
+    look = BIOME_LOOK[biome]
+    rng = random.Random("overpass_%s_%s" % (biome, shape))
+    b = Builder()
+    b.tile_base(look["ground"])
+    flat = ribbon_profile(OVERPASS_FOOT, OVERPASS_TOP, OVERPASS_HEIGHT)
+    ramp = [(-OVERPASS_FOOT, 0.0), (-OVERPASS_RAMP_TOP, 0.0), (OVERPASS_RAMP_TOP, 0.0),
+            (OVERPASS_FOOT, 0.0)]
+    sections, span = ribbon_sections(shape, flat, ramp, OVERPASS_RAMP_START)
+    slope, deck = look["slope"], look["deck"]
+    colours = []
+    for k in range(len(sections) - 1):
+        ramping = sections[k][1] is ramp or sections[k + 1][1] is ramp
+        colours.append([slope, EARTH if ramping else deck, slope])
+    b.loft(sections, colours)
+    decorate(b, rng, biome, span, OVERPASS_HEIGHT, 0.14,
+             {"mid": 4, "end": 3, "single": 2}[shape], 0.34)
+    return b
+
+
+def portal(b, side, foot_x, top_x, height):
+    """A dark tunnel mouth with a stone rim on the +x (side = 1) or -x slope of a mound."""
+    def surface_x(z, inset):
+        return side * (foot_x - (foot_x - top_x) * z / height + inset)
+    for half, shoulder, peak, inset, colour in (
+            (0.29, 0.17, 0.27, 0.004, ALPINE_ROCK), (0.22, 0.13, 0.21, 0.008, EARTH_DARK)):
+        outline = [(-half, 0.0), (half, 0.0), (half, shoulder), (0.0, peak), (-half, shoulder)]
+        if side < 0:
+            outline.reverse()
+        b.face([(surface_x(z, inset), y, z) for y, z in outline], colour)
+
+
+def build_underpass_crossing(biome, shape):
+    """A road embankment over a culvert: a low mound with an asphalt strip across its
+    top and, at an open end, a stone-rimmed tunnel mouth."""
+    look = BIOME_LOOK[biome]
+    rng = random.Random("underpass_%s_%s" % (biome, shape))
+    b = Builder()
+    b.tile_base(look["ground"])
+    foot = hex_corners(HEX_RADIUS * UNDERPASS_FOOT_SCALE, 0.0)
+    top = hex_corners(HEX_RADIUS * UNDERPASS_TOP_SCALE, UNDERPASS_HEIGHT)
+    b.ring_wall(foot, top, look["slope"] if biome != "forest" else MOSS)
+    b.cap(top, look["deck"] if biome != "forest" else MOSS)
+    b.rod((0.0, -0.75), (0.0, 0.75), 0.4, UNDERPASS_HEIGHT + 0.015, 0.0, ASPHALT)
+    b.rod((0.0, -0.6), (0.0, -0.3), ROAD_LINE_WIDTH, UNDERPASS_HEIGHT + 0.03, 0.0, ROAD_LINE)
+    b.rod((0.0, 0.3), (0.0, 0.6), ROAD_LINE_WIDTH, UNDERPASS_HEIGHT + 0.03, 0.0, ROAD_LINE)
+    foot_x = HEX_FLAT_TO_FLAT / 2.0 * UNDERPASS_FOOT_SCALE
+    top_x = HEX_FLAT_TO_FLAT / 2.0 * UNDERPASS_TOP_SCALE
+    if shape in ("end", "single"):
+        portal(b, 1, foot_x, top_x, UNDERPASS_HEIGHT)
+    if shape == "single":
+        portal(b, -1, foot_x, top_x, UNDERPASS_HEIGHT)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = 0.55 * sx, 0.3 * sy
+            if biome == "forest":
+                b.conifer(x, y, UNDERPASS_HEIGHT, rng.uniform(0.4, 0.5), FOREST_DEEP, FOREST_MID)
+            elif biome == "grassland":
+                b.cone(x, y, UNDERPASS_HEIGHT, 0.11, rng.uniform(0.12, 0.2), 5, GRASS_TAN,
+                       twist=rng.uniform(0, 1))
+            else:
+                b.rock(rng, x, y, UNDERPASS_HEIGHT, 0.08, 0.08, ALPINE_ROCK, ALPINE_ROCK)
+    return b
+
+
+def build_corridor_crossing(biome, shape):
+    """A hedgerow of native cover along the span: a low planted bank with biome trees,
+    shrubs or rocks on it, tapering away at an open end."""
+    look = BIOME_LOOK[biome]
+    rng = random.Random("corridor_%s_%s" % (biome, shape))
+    b = Builder()
+    b.tile_base(look["ground"])
+    flat = ribbon_profile(CORRIDOR_FOOT, CORRIDOR_TOP, CORRIDOR_HEIGHT)
+    tip = [(-CORRIDOR_TIP, 0.0), (-CORRIDOR_TIP / 2, CORRIDOR_HEIGHT), (CORRIDOR_TIP / 2, CORRIDOR_HEIGHT),
+           (CORRIDOR_TIP, 0.0)]
+    sections, span = ribbon_sections(shape, flat, tip, 0.2)
+    sections = [(min(max(x, -0.78), 0.78), prof) if prof is tip else (x, prof)
+                for x, prof in sections]
+    bank = MOSS
+    b.loft(sections, [[bank, bank, bank] for _ in range(len(sections) - 1)])
+    decorate(b, rng, biome, span, CORRIDOR_HEIGHT, 0.12,
+             {"mid": 4, "end": 3, "single": 2}[shape], 0.32)
+    return b
+
+
+CROSSING_BUILDERS = {"overpass": build_overpass_crossing, "underpass": build_underpass_crossing,
+                     "corridor": build_corridor_crossing}
+
+
+# --- C59: props ---------------------------------------------------------------
+# Few and small (60 triangles each). They sit on a straight road or rail tile, along x, and
+# the renderer rotates them to the tile's axis.
+CAR_COLOURS = {"car": ROOF_RED, "truck": WATER_DEEP}
+TYRE = EARTH_DARK
+
+
+def build_prop_car():
+    b = Builder()
+    z = ROAD_RISE
+    b.box(0.0, -0.17, z, 0.4, 0.2, 0.05, TYRE)
+    b.box(0.0, -0.17, z + 0.05, 0.48, 0.22, 0.08, ROOF_RED)
+    b.box(-0.03, -0.17, z + 0.13, 0.26, 0.19, 0.08, WALL_LIGHT, SNOW)
+    return b
+
+
+def build_prop_truck():
+    b = Builder()
+    z = ROAD_RISE
+    b.box(0.0, -0.17, z, 0.8, 0.22, 0.05, TYRE)
+    b.box(0.2, -0.17, z + 0.05, 0.28, 0.24, 0.2, WATER_DEEP, WATER_DEEP)
+    b.box(-0.18, -0.17, z + 0.05, 0.52, 0.26, 0.26, WALL_LIGHT, SNOW)
+    return b
+
+
+def build_prop_train():
+    """A locomotive, pointing +x, on the rails."""
+    b = Builder()
+    z = ROAD_LINE_RISE + 0.04
+    b.box(0.0, 0.0, z, 0.84, 0.26, 0.04, TYRE)
+    b.box(0.08, 0.0, z + 0.04, 0.84, 0.3, 0.2, WATER_DEEP, WATER_DEEP)
+    b.box(-0.2, 0.0, z + 0.24, 0.3, 0.32, 0.14, ROOF_RED, ROOF_RED)
+    b.column(0.32, 0.0, z + 0.24, 0.07, 0.16, 4, RAIL_STEEL)
+    return b
+
+
+def build_prop_wagon():
+    b = Builder()
+    z = ROAD_LINE_RISE + 0.04
+    b.box(0.0, 0.0, z, 1.5, 0.26, 0.04, TYRE)
+    b.box(0.0, 0.0, z + 0.04, 1.6, 0.3, 0.24, TIMBER, ROOF_RED)
+    return b
+
+
+def build_urban_cluster(v):
+    """The town: a tall hall with a steeple at the centre and a ring of houses round it."""
+    b = Builder()
+    b.tile_base(URBAN_GROUND)
+    b.house(0.0, 0.0, 0.0, 0.34, 0.34, 0.42, 0.3, WALL_LIGHT, ROOF_RED)
+    b.cone(0.0, 0.0, 0.72, 0.1, 0.34, 4, ROOF_RED, twist=math.pi / 4)
+    for k in range(5):
+        a = math.radians(30 + 72 * k)
+        b.house(math.cos(a) * 0.62, math.sin(a) * 0.62, 0.0, 0.28, 0.26,
+                0.16 + 0.04 * (k % 3), 0.12, WALL_LIGHT, ROOF_RED)
     return b
 
 
@@ -531,8 +860,39 @@ for _id, (_builder, _count) in TILES.items():
     for _v in range(_count):
         _name = "tile_" + _id + ("_v%d" % (_v + 1) if _v else "")
         ASSETS[_name] = _asset(_name, _builder, _v)
-ASSETS["crossing_overpass_forest"] = _asset("crossing_overpass_forest",
-                                             build_crossing_overpass_forest, 0)
+def _crossing_asset(name, kind, biome, shape):
+    def make():
+        return CROSSING_BUILDERS[kind](biome, shape).to_object(name)
+    return make
+
+
+for _kind in CROSSING_TYPES:
+    for _biome in CROSSING_BIOMES:
+        for _suffix, _shape in CROSSING_SHAPES.items():
+            _name = "crossing_%s_%s%s" % (_kind, _biome, _suffix)
+            ASSETS[_name] = _crossing_asset(_name, _kind, _biome, _shape)
+
+
+def _piece_asset(name, builder, mask):
+    def make():
+        return builder(mask).to_object(name)
+    return make
+
+
+# Road and railway pieces join at two or more arms (the renderer extends a lone arm to a
+# straight piece); a fence can also end, so it has every rotation class.
+for _mask in CANONICAL_MASKS:
+    if bin(_mask).count("1") >= 2:
+        for _cls, _builder in (("road", build_road_piece), ("railway", build_rail_piece)):
+            _name = "tile_%s_m%02d" % (_cls, _mask)
+            ASSETS[_name] = _piece_asset(_name, _builder, _mask)
+    _name = "tile_fence_m%02d" % _mask
+    ASSETS[_name] = _piece_asset(_name, build_fence_piece, _mask)
+
+ASSETS["tile_urban_v2"] = _asset("tile_urban_v2", build_urban_cluster, 0)
+for _prop, _fn in (("prop_car", build_prop_car), ("prop_truck", build_prop_truck),
+                   ("prop_train", build_prop_train), ("prop_wagon", build_prop_wagon)):
+    ASSETS[_prop] = (lambda n, f: (lambda: f().to_object(n)))(_prop, _fn)
 
 
 def clear_scene():
