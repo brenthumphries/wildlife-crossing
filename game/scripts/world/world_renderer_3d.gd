@@ -54,13 +54,19 @@ const FILLER_DROP := 0.02
 
 var sim: Simulation
 ## Set by Main exactly as on the 2D renderer, so both can be driven the same
-## way. The 3D renderer does not draw them yet: the build preview, segment
-## hover and hotspot rings are ported by C55.
+## way. `overlays` (WorldOverlays3D, C55) draws them as decals on the terrain.
 var build_mode: BuildMode = null
 var build_hover := Vector2i.ZERO
 var segment_hover_tiles: Array[Vector2i] = []
 var information: InformationManager = null
 var hotspot_area_id := 0
+## Set by Main: the connectivity overlay whose cached scores the heat decals show.
+var connectivity_overlay: ConnectivityOverlay = null:
+	set(value):
+		connectivity_overlay = value
+		if overlays != null:
+			overlays.connectivity = value
+var overlays: WorldOverlays3D
 
 ## The height of every tile, filled from the loaded world on each rebuild. The
 ## view and the camera rig share it so picking and framing see what is drawn.
@@ -75,6 +81,10 @@ var _model_nodes: Dictionary = {}
 var _model_meshes: Dictionary = {}
 ## The coordinate each tile instance draws, by instance index.
 var _tile_coords: Array[Vector2i] = []
+## How far the model drawn on each tile rises above its top surface (trees, rock,
+## a prop), by coordinate; a plain prism or flat piece is absent. Overlays that
+## must read over the canopy (the heat) float this far up.
+var _rise: Dictionary = {}
 ## The world the tiles were built for; a load swaps `sim.world` and the board is rebuilt.
 var _built_world: WorldData = null
 
@@ -88,6 +98,11 @@ func _ready() -> void:
 	base = MeshInstance3D.new()
 	base.name = "Base"
 	add_child(base)
+	overlays = WorldOverlays3D.new()
+	overlays.name = "Overlays"
+	overlays.renderer = self
+	overlays.connectivity = connectivity_overlay
+	add_child(overlays)
 	agents = MultiMeshInstance3D.new()
 	agents.name = "Agents"
 	agents.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -150,6 +165,7 @@ func refresh_colors() -> void:
 	var covered: Dictionary = sim.infrastructure.coverage() if sim.infrastructure != null else {}
 	var mm := tiles.multimesh
 	var by_model: Dictionary = {}
+	_rise.clear()
 	for i in _tile_coords.size():
 		var c := _tile_coords[i]
 		var piece := placement(_built_world, covered, c)
@@ -161,10 +177,12 @@ func refresh_colors() -> void:
 			mm.set_instance_color(i, BASE_COLOR)
 			var on_tile := WorldView3D.tile_centre(c) + Vector3(0.0, terrain.top(c), 0.0)
 			_add_instance(by_model, model, Transform3D(TileOrientation.basis_for(piece["steps"]), on_tile))
+			_rise[c] = maxf(0.0, mesh.get_aabb().end.y)
 			var prop := TileOrientation.prop_for(_built_world, covered, c)
 			if not prop.is_empty() and _model_mesh(prop["model"]) != null:
 				_add_instance(by_model, prop["model"],
 						Transform3D(TileOrientation.basis_for(prop["steps"]), on_tile))
+				_rise[c] = maxf(float(_rise.get(c, 0.0)), _model_mesh(prop["model"]).get_aabb().end.y)
 		else:
 			mm.set_instance_color(i, tile_fill(_built_world, covered, c))
 		mm.set_instance_transform(i, xf)
@@ -253,6 +271,10 @@ static func _first_mesh(node: Node) -> Mesh:
 		if found != null:
 			return found
 	return null
+
+## How far above tile `c`'s top surface its model reaches (0 for a bare prism).
+func rise_at(c: Vector2i) -> float:
+	return float(_rise.get(c, 0.0))
 
 func tile_count() -> int:
 	return tiles.multimesh.instance_count

@@ -172,6 +172,16 @@ func tile_color(coord: Vector2i) -> Color:
 	c.a = OVERLAY_OPACITY
 	return c
 
+## True for a tile of one of the worst segments, which breathes while active.
+func is_pulse_tile(coord: Vector2i) -> bool:
+	return _pulse_tiles.has(coord)
+
+## The colour a pulsing tile draws now: the fragmented hue at the breathing alpha.
+func pulse_color() -> Color:
+	var c := COLOR_FRAGMENTED
+	c.a = pulse_alpha()
+	return c
+
 ## Current alpha for pulsing tiles: a slow sine swing around the base opacity.
 func pulse_alpha() -> float:
 	return OVERLAY_OPACITY + PULSE_ALPHA_SPAN \
