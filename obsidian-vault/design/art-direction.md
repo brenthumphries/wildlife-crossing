@@ -247,6 +247,33 @@ winter) is applied on top via shader to reduce per-tile variant count.
   entity/species portraits and frames, urban/building barrier variants.
 - **P2:** secondary biome/transition tiles, seasonal species coat variants.
 
+## 11. 3D assets (ADR 0023, C57)
+
+The world is drawn in 3D ([ADR 0023](../../docs/adr/0023-3d-presentation-layer.md)); sections 3 and 4 describe the 2D pixel-art direction and stay for the 2D renderer until it is removed. Environment assets are built in Blender **by script**, never by hand, so a palette or proportion change is one edit and a rerun.
+
+**Style.** Low-poly, flat-shaded (faceted, no smoothing), no textures. Colour lives in per-face vertex colour from the section 2 palette, read by one rough, non-metallic material. Light is warm and from one side (the renderer's sun is warm white at about 50 degrees); shapes read by their facets, not by detail. Stardew register: chunky, friendly silhouettes (conifers are two stacked cones, rocks are six-sided boulders), nothing sharp or realistic.
+
+**Palette.** Section 2 only: forest mid `#4C7A4A` ground and `#2E4A36` trees, grassland `#A8B560` with tan `#C9B872` tufts, alpine rock `#8A8E97` over a darker `#6E727B` ground with snow `#E8EEF2` caps, earth `#7A5A3A` skirts and ramps, moss `#7E9A52` for vegetated decks. A new colour needs a row in section 2 first.
+
+**Geometry (ADR 0023 decision 5).** Pointy-top hex, **2.0 world units flat-to-flat**, origin at the **centre of the top surface**, skirt **1.0** below it, built in Blender at z = 0 for the top (Z-up; the glTF export makes it Y-up). Decoration stays inside the inner 78 % of the hex so it never crosses into a neighbour. The tile fills the full 2.0; the renderer places it at the tile centre plus the tile's elevation and does not scale it. Where a neighbour is lower the renderer draws an earth prism underneath to close the gap.
+
+**Budgets** (per instance; a full sub-area is about 4,000 tiles drawn as a few MultiMeshes, so the sum is what a phone pays):
+
+| Class | Triangles | Textures | Materials |
+|---|---|---|---|
+| Terrain tile | 250 max (aim 150) | none | 1 |
+| Crossing mid-span tile | 250 max | none | 1 |
+| Prop (fence post, sign) | 60 max | none | 1 |
+| Whole sub-area on screen | about 300,000 | none | one per distinct asset |
+
+Pilot figures: forest 230, grassland 156, alpine 132, forest overpass 196. **These are over the sub-area line on the real Bow Valley:** it has about 4,000 hexes, of which 1,700 are forest and 1,100 alpine, so the pilot assets come to roughly 0.6 million triangles. The frame time with them is not yet measured on a phone. A tile type that fills most of a sub-area (forest, alpine) should aim for the low end, and C58 should measure on the emulator before settling.
+
+**Naming.** `tile_<tile_id>.glb` for terrain (`<tile_id>` is the id in `tiles.json`), `crossing_<type>_<biome>.glb` for crossings (`crossing_overpass_forest.glb`), snake_case, one mesh and one node per file, node named like the file. Files go to `game/assets/models/`. The renderer finds a model by name and falls back to the plain prism when the file is missing.
+
+**Source and regeneration.** The generator is `game/assets/source/blender/generate_assets.py`; `python3 tools/blender_export.py` regenerates every `.glb` (headless Blender, seeded, byte-identical on rerun), and `--check` fails if the committed files are stale. The `.glb` files are committed so CI and clones need no Blender.
+
+**Seasons.** Per section 8, season is a global grade in the renderer, not a model variant.
+
 ## Related
 
 - [[ui-ux-spec]] — where each asset appears and how it behaves

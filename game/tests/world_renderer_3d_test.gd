@@ -114,3 +114,42 @@ func test_main_still_boots_in_2d_by_default() -> void:
 	assert_eq(WorldView.DEFAULT_RENDERER, WorldView.RENDERER_2D)
 	assert_true(main.world_view() is WorldView2D)
 	assert_null(main.get_node_or_null("World3D"))
+
+# --- Blender models (C57) ----------------------------------------------------
+
+func test_model_name_picks_the_tile_model_and_skips_special_states() -> void:
+	var world := _fixture_world()
+	var seen := {}
+	for c in world.all_coords():
+		var model := WorldRenderer3D.model_name(world, {}, c)
+		if model != "":
+			seen[model] = true
+			assert_eq(model, "tile_" + world.tile_at(c), "a model is named for its tile id")
+		if world.is_hazardous(c) or world.is_impassable(c) or world.is_frozen(c) or world.is_flooded(c):
+			assert_eq(model, "", "a state-coloured tile keeps its prism")
+	assert_gt(seen.size(), 0, "the fixture has at least one tile with a model")
+
+func test_a_covered_forest_tile_under_an_overpass_gets_the_overpass_model() -> void:
+	var world := _fixture_world()
+	for c in world.all_coords():
+		if world.tile_at(c) == "forest" and not world.is_hazardous(c):
+			assert_eq(WorldRenderer3D.model_name(world, {c: "overpass"}, c),
+					WorldRenderer3D.OVERPASS_FOREST_MODEL)
+			assert_eq(WorldRenderer3D.model_name(world, {c: "corridor"}, c), "",
+					"other crossing types have no model yet")
+			return
+	fail_test("the fixture has no forest tile")
+
+func test_the_committed_models_follow_the_hex_geometry() -> void:
+	for model in ["tile_forest", "tile_grassland", "tile_alpine", "crossing_overpass_forest"]:
+		var scene := load(WorldRenderer3D.MODEL_DIR + model + ".glb") as PackedScene
+		assert_not_null(scene, model + " imports")
+		var root := scene.instantiate()
+		var mesh := WorldRenderer3D._first_mesh(root)
+		root.free()
+		assert_not_null(mesh, model + " has a mesh")
+		var box := mesh.get_aabb()
+		assert_almost_eq(box.size.x, C.HEX_FLAT_TO_FLAT, 1e-3, model + ": flat-to-flat across x")
+		assert_almost_eq(box.position.y, -C.HEX_SKIRT, 1e-3, model + ": skirt depth")
+		assert_gt(box.end.y, -1e-3, model + ": the top surface is at the origin or above")
+		assert_almost_eq(box.get_center().x, 0.0, 1e-3, model + ": centred on x")
