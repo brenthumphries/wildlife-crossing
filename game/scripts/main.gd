@@ -265,9 +265,10 @@ func _build_3d_view() -> void:
 	add_child(_rig)
 	_view = WorldView3D.new(_rig, _renderer_3d.terrain)
 	(_view as WorldView3D).bound_to(sim.world.all_coords())
-	# The connectivity overlay still draws on the 2D projection, so in 3D it is
-	# kept (its signals drive hints) but parked under a hidden layer until C55
-	# ports it.
+	# The connectivity overlay keeps its signals, state and cached scores (they
+	# drive hints and the heat), but its 2D drawing is parked under a hidden
+	# layer; WorldOverlays3D draws the heat on the terrain.
+	_renderer_3d.connectivity_overlay = _overlay
 	var parked := CanvasLayer.new()
 	parked.name = "Overlay2DParked"
 	parked.visible = false
