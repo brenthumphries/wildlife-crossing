@@ -123,3 +123,37 @@ locally, tag `vX.Y.Z`, attach the binaries to a GitHub Release (per
 - **No icons** — presets ship the default Godot icon until art lands.
 - The Linux arm64 preset exists mainly so the export path can be verified in
   arm64 sandboxes/CI; player-facing builds are the other three presets.
+
+## Mobile builds (v0.3.0, ADR 0024)
+
+Presets `Android` (arm64-v8a, `com.wildlifecrossing.game`, debug-signed, no Gradle)
+and `iOS` (same bundle id, Xcode project export) sit beside the desktop ones, with
+the same `exclude_filter="addons/gut/*,tests/*"`. `display/window/handheld/orientation=0`
+(landscape) in `project.godot` only affects handheld devices.
+
+```sh
+tools/build_mobile.sh android   # debug APK -> adb install -> launch -> screenshot
+tools/build_mobile.sh ios       # Xcode project -> xcodebuild simulator -> simctl
+```
+
+Outputs and screenshots land under `builds/` (gitignored).
+
+- **Android** needs the SDK (`platform-tools`, `build-tools;35.0.1`, `android-35`), JDK 17,
+  and a debug keystore, all set in Godot's *editor settings* (`export/android/...`), never in
+  the repo. The launcher activity is `com.godot.game.GodotAppLauncher`.
+- **iOS** needs Xcode. Godot refuses to export without a Team ID, so the script swaps in the
+  placeholder `AAAAAAAAAA` for the export and restores `export_presets.cfg` on exit; no real
+  team id is committed. `application/export_project_only=true` stops Godot from running its
+  own signed `xcodebuild archive`.
+- **iOS Simulator is blocked on the 4.6.3 template.** Its `ios-arm64_x86_64-simulator` slice
+  holds x86_64 objects only (upstream GH-102149). An arm64 link fails with `_main` undefined;
+  an x86_64 build links but the iOS 26.5 simulator refuses to install it ("Failed to find
+  matching arch"). Re-test when a template ships an arm64 simulator slice.
+- **Licences:** the Godot MIT notice travels inside each package through the Credits screen
+  (the same mechanism as the macOS `.dmg`, ADR 0017). Loose `LICENSE` and
+  `THIRD-PARTY-NOTICES.md` files are not packed: `include_filter` can only pack files under
+  `game/`, and a deny rule in this sprint blocked staging a copy of `LICENSE` there.
+- **CI:** `android-export` runs in `ci.yml` as a non-required, tolerated job (unmeasured on
+  the runner until its first run; capped at 15 minutes).
+- The app icon is a plain placeholder (`game/assets/ui/app_icon_placeholder.png`); iOS
+  export fails without one. C62 replaces it.
