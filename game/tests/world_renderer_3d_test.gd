@@ -10,7 +10,7 @@ const MAIN_SCENE := preload("res://scenes/Main.tscn")
 func _fixture_world() -> WorldData:
 	var registry := get_node("/root/SpeciesRegistry")
 	var world := WorldData.new()
-	var text := FileAccess.get_file_as_string("res://tests/fixtures/legacy_world/sub_area_7.json")
+	var text := FileAccess.get_file_as_string("res://tests/fixtures/mechanics_world/sub_area_7.json")
 	world.load_from_dict(JSON.parse_string(text), registry.tiles)
 	return world
 

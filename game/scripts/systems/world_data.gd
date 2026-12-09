@@ -24,6 +24,7 @@ var _elevation: Dictionary = {} # Vector2i -> int steps (view data; the simulati
 var _tiles: Dictionary = {}   # tile_id -> record (from tiles.json)
 var _frozen: Dictionary = {}  # Vector2i -> true: a river tile that is ice this season
 var _flooded: Dictionary = {} # Vector2i -> true: a bank tile under spring flood
+var _order: Dictionary = {}   # Vector2i -> position in all_coords(), built on first use
 
 ## Build the grid from a parsed §12 map dict and a tile registry (id -> record).
 ## Regions are expanded first (in array order), then explicit cells override.
@@ -47,6 +48,7 @@ func load_from_dict(map_data: Dictionary, tile_registry: Dictionary) -> void:
 			_elevation[coord] = int(cell["elevation"])
 	_frozen.clear()
 	_flooded.clear()
+	_order.clear()
 
 ## Parse a §12 world file from disk; returns the parsed dict ({} on failure).
 static func parse_file(path: String) -> Dictionary:
@@ -98,6 +100,25 @@ func all_coords() -> Array:
 
 func tile_count() -> int:
 	return _grid.size()
+
+## The authored coordinates within `radius` hexes of `c`, in all_coords() order —
+## the same list a filter over all_coords() gives, without walking the whole map
+## (C51: per-agent forage goals scanned all 4000 real-map hexes).
+func coords_within(c: Vector2i, radius: int) -> Array:
+	if _order.size() != _grid.size():
+		_order.clear()
+		var i: int = 0
+		for k: Vector2i in _grid:
+			_order[k] = i
+			i += 1
+	var found: Array = []
+	for dq in range(-radius, radius + 1):
+		for dr in range(maxi(-radius, -dq - radius), mini(radius, -dq + radius) + 1):
+			var k := Vector2i(c.x + dq, c.y + dr)
+			if _grid.has(k):
+				found.append(k)
+	found.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return int(_order[a]) < int(_order[b]))
+	return found
 
 # --- seasonal terrain overlay (ADR 0022) -----------------------------------
 

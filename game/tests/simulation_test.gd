@@ -4,7 +4,7 @@
 ## makes the route safe and animals cross it (architecture §3–4).
 extends GutTest
 
-const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
 
 var _sim: Simulation
 const SEG := "s7_trans_canada_bow_a"
@@ -28,7 +28,7 @@ func _registries() -> Dictionary:
 	for c in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var seg: Dictionary = {}
-	for s in _load_json("res://data/segments.json")["segments"]:
+	for s in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		seg[s["id"]] = s
 	return { "tiles": treg, "species": sreg, "infrastructure": ireg, "segments": seg,
 		"biome_groups": _load_json("res://data/biome_groups.json"),
@@ -43,7 +43,7 @@ func _milestones_registry() -> Dictionary:
 func before_each() -> void:
 	_sim = Simulation.new()
 	autofree(_sim)
-	_sim.load_world(7, _registries(), 42, LEGACY_WORLD)
+	_sim.load_world(7, _registries(), 42, MECHANICS_WORLD)
 
 func test_loads_and_seeds_agents() -> void:
 	assert_gt(_sim.agents.size(), 0, "agents are spawned for the active sub-area")
@@ -170,7 +170,7 @@ func test_the_monthly_boundary_resyncs_the_pool() -> void:
 func _restored_copy(state: Dictionary) -> Simulation:
 	var other: Simulation = Simulation.new()
 	autofree(other)
-	other.restore_state(state, _registries(), 42, LEGACY_WORLD)
+	other.restore_state(state, _registries(), 42, MECHANICS_WORLD)
 	return other
 
 func test_save_state_matches_the_schema_shape() -> void:
@@ -268,7 +268,7 @@ func test_a_saved_span_that_no_longer_validates_is_skipped_not_fatal() -> void:
 func test_patch_keys_are_stable_across_two_derivations_of_the_same_world() -> void:
 	var other: Simulation = Simulation.new()
 	autofree(other)
-	other.load_world(7, _registries(), 7, LEGACY_WORLD)   # different seed, same static map
+	other.load_world(7, _registries(), 7, MECHANICS_WORLD)   # different seed, same static map
 	for idx in _sim.graph.patches.size():
 		assert_eq(other.graph.patch_key(idx), _sim.graph.patch_key(idx),
 			"patch_id is deterministic from the static map, which is what makes a save re-resolve")
@@ -478,14 +478,14 @@ func test_the_speed_survives_a_save_round_trip() -> void:
 	var back: Dictionary = JSON.parse_string(JSON.stringify(_sim.save_state()))
 	var fresh := Simulation.new()
 	autofree(fresh)
-	fresh.restore_state(back, _registries(), 42, LEGACY_WORLD)
+	fresh.restore_state(back, _registries(), 42, MECHANICS_WORLD)
 	assert_eq(fresh.time.multiplier, 4.0)
 
 func test_a_paused_save_loads_paused() -> void:
 	_sim.time.set_speed(0.0)
 	var fresh := Simulation.new()
 	autofree(fresh)
-	fresh.restore_state(_sim.save_state(), _registries(), 42, LEGACY_WORLD)
+	fresh.restore_state(_sim.save_state(), _registries(), 42, MECHANICS_WORLD)
 	assert_true(fresh.time.is_paused())
 
 func test_a_save_with_no_time_speed_loads_at_1x() -> void:
@@ -494,7 +494,7 @@ func test_a_save_with_no_time_speed_loads_at_1x() -> void:
 	var fresh := Simulation.new()
 	autofree(fresh)
 	fresh.time.set_speed(4.0)
-	fresh.restore_state(state, _registries(), 42, LEGACY_WORLD)
+	fresh.restore_state(state, _registries(), 42, MECHANICS_WORLD)
 	assert_eq(fresh.time.multiplier, 1.0)
 
 # --- the clock (season_manager) ----------------------------------------------

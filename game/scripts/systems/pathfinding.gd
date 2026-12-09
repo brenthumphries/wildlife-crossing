@@ -20,17 +20,29 @@ const BASE_COST := 1.0
 static func find_path(world: WorldData, start: Vector2i, goal: Vector2i, opts: Dictionary = {}) -> Array:
 	if not world.has_tile(start) or not world.has_tile(goal):
 		return []
-	var open: Array = [start]
-	var open_set: Dictionary = { start: true }
+	# Open set as a binary min-heap keyed by (f, seq). `seq` is the order a tile
+	# joined the open set, so ties resolve to the earliest-added tile, exactly as
+	# the linear scan this replaced did (C51: the real 4000-hex map made that
+	# scan the simulation's hot spot). A tile whose f improves while open keeps
+	# its seq; the stale heap entry is skipped when popped.
+	var heap: Array = []
+	var open_seq: Dictionary = {}     # Vector2i -> seq while the tile is open
+	var next_seq: int = 0
 	var came_from: Dictionary = {}
 	var g_score: Dictionary = { start: 0.0 }
 	var f_score: Dictionary = { start: float(HexGrid.distance(start, goal)) }
-	while not open.is_empty():
-		var current: Vector2i = _lowest(open, f_score)
+	_heap_push(heap, [f_score[start], next_seq, start])
+	open_seq[start] = next_seq
+	next_seq += 1
+	while not heap.is_empty():
+		var top: Array = _heap_pop(heap)
+		var current: Vector2i = top[2]
+		if not open_seq.has(current) or int(open_seq[current]) != int(top[1]) \
+				or float(f_score[current]) != float(top[0]):
+			continue                    # stale entry: closed, or its f improved since
 		if current == goal:
 			return _reconstruct(came_from, current)
-		open.erase(current)
-		open_set.erase(current)
+		open_seq.erase(current)
 		for nb in world.neighbors_in_bounds(current):
 			var step := _edge_cost(world, nb, opts)
 			if step == INF:
@@ -40,10 +52,54 @@ static func find_path(world: WorldData, start: Vector2i, goal: Vector2i, opts: D
 				came_from[nb] = current
 				g_score[nb] = tentative
 				f_score[nb] = tentative + float(HexGrid.distance(nb, goal))
-				if not open_set.has(nb):
-					open.append(nb)
-					open_set[nb] = true
+				if not open_seq.has(nb):
+					open_seq[nb] = next_seq
+					next_seq += 1
+				_heap_push(heap, [f_score[nb], open_seq[nb], nb])
 	return []
+
+# --- binary min-heap of [f, seq, tile] -------------------------------------
+
+static func _heap_less(a: Array, b: Array) -> bool:
+	if float(a[0]) != float(b[0]):
+		return float(a[0]) < float(b[0])
+	return int(a[1]) < int(b[1])
+
+static func _heap_push(heap: Array, item: Array) -> void:
+	heap.append(item)
+	var i: int = heap.size() - 1
+	while i > 0:
+		var parent: int = (i - 1) >> 1
+		if not _heap_less(heap[i], heap[parent]):
+			break
+		var tmp: Array = heap[i]
+		heap[i] = heap[parent]
+		heap[parent] = tmp
+		i = parent
+
+static func _heap_pop(heap: Array) -> Array:
+	var top: Array = heap[0]
+	var last: Array = heap.pop_back()
+	if heap.is_empty():
+		return top
+	heap[0] = last
+	var i: int = 0
+	var n: int = heap.size()
+	while true:
+		var l: int = 2 * i + 1
+		var r: int = l + 1
+		var m: int = i
+		if l < n and _heap_less(heap[l], heap[m]):
+			m = l
+		if r < n and _heap_less(heap[r], heap[m]):
+			m = r
+		if m == i:
+			break
+		var tmp: Array = heap[i]
+		heap[i] = heap[m]
+		heap[m] = tmp
+		i = m
+	return top
 
 ## Cost to enter tile `b`; INF when the edge does not exist (uncovered barrier).
 static func _edge_cost(world: WorldData, b: Vector2i, opts: Dictionary) -> float:
@@ -65,16 +121,6 @@ static func path_crosses_hazard(world: WorldData, path: Array, opts: Dictionary 
 		if not covered.has(c) and world.is_effective_hazard(c):
 			return true
 	return false
-
-static func _lowest(open: Array, f_score: Dictionary) -> Vector2i:
-	var best: Vector2i = open[0]
-	var best_f: float = float(f_score[best])
-	for n in open:
-		var nf := float(f_score[n])
-		if nf < best_f:
-			best = n
-			best_f = nf
-	return best
 
 static func _reconstruct(came_from: Dictionary, current: Vector2i) -> Array:
 	var path: Array = [current]

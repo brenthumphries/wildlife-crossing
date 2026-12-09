@@ -3,7 +3,7 @@
 ## (ADR 0004, ADR 0007). Asserts the grizzly rescue case on the Bow Valley map.
 extends GutTest
 
-const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
 
 const BIOME_GROUPS := {
 	"biomes": ["forest", "grassland", "alpine", "wetland", "sagebrush", "boreal", "old_growth", "cliff"],
@@ -25,7 +25,7 @@ const TILES := {
 const GRIZZLY := { "habitat_terrains": ["forest", "alpine_meadow"], "min_viable_patch_size": 220 }
 
 func _bow_valley() -> ConnectivityGraph:
-	var map := WorldData.parse_file(LEGACY_WORLD + "sub_area_7.json")
+	var map := WorldData.parse_file(MECHANICS_WORLD + "sub_area_7.json")
 	var wd := WorldData.new()
 	wd.load_from_dict(map, TILES)
 	var cg := ConnectivityGraph.new()

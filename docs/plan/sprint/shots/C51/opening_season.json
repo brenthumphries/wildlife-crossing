@@ -1,0 +1,343 @@
+{
+ "v0.3.0_real_bow_valley": {
+  "agents_at_load": 698,
+  "budget_at_load": 50000,
+  "built": "s7_trans_canada_bow_a at [(36, 20)]",
+  "load_ms": 1205,
+  "months": [
+   {
+    "agents": 628,
+    "budget": 48638,
+    "crossed": 288,
+    "deaths": {
+     "bighorn_sheep/river": 80,
+     "bighorn_sheep/road": 93,
+     "elk/river": 51,
+     "elk/road": 64,
+     "gray_wolf/river": 49,
+     "gray_wolf/road": 66,
+     "grizzly_bear/river": 48,
+     "grizzly_bear/road": 68,
+     "mountain_caribou/river": 26,
+     "mountain_caribou/road": 34,
+     "pronghorn/river": 16,
+     "pronghorn/road": 43,
+     "wolverine/river": 21,
+     "wolverine/road": 39
+    },
+    "month": 1,
+    "ms": 15836,
+    "populations": {
+     "bighorn_sheep": 493,
+     "elk": 520,
+     "gray_wolf": 520,
+     "grizzly_bear": 828,
+     "mountain_caribou": 373,
+     "pronghorn": 5,
+     "wolverine": 373
+    },
+    "season": "spring"
+   },
+   {
+    "agents": 627,
+    "budget": 50373,
+    "crossed": 588,
+    "deaths": {
+     "bighorn_sheep/river": 155,
+     "bighorn_sheep/road": 192,
+     "elk/river": 97,
+     "elk/road": 125,
+     "gray_wolf/river": 99,
+     "gray_wolf/road": 123,
+     "grizzly_bear/river": 87,
+     "grizzly_bear/road": 143,
+     "mountain_caribou/river": 45,
+     "mountain_caribou/road": 77,
+     "pronghorn/river": 17,
+     "pronghorn/road": 44,
+     "wolverine/river": 47,
+     "wolverine/road": 75
+    },
+    "month": 2,
+    "ms": 14408,
+    "populations": {
+     "bighorn_sheep": 531,
+     "elk": 562,
+     "gray_wolf": 562,
+     "grizzly_bear": 906,
+     "mountain_caribou": 411,
+     "pronghorn": 1,
+     "wolverine": 411
+    },
+    "season": "spring"
+   },
+   {
+    "agents": 632,
+    "budget": 52077,
+    "crossed": 894,
+    "deaths": {
+     "bighorn_sheep/river": 213,
+     "bighorn_sheep/road": 308,
+     "elk/river": 141,
+     "elk/road": 188,
+     "gray_wolf/river": 148,
+     "gray_wolf/road": 181,
+     "grizzly_bear/river": 139,
+     "grizzly_bear/road": 205,
+     "mountain_caribou/river": 66,
+     "mountain_caribou/road": 118,
+     "pronghorn/river": 17,
+     "pronghorn/road": 45,
+     "wolverine/river": 66,
+     "wolverine/road": 118
+    },
+    "month": 3,
+    "ms": 15678,
+    "populations": {
+     "bighorn_sheep": 558,
+     "elk": 596,
+     "gray_wolf": 596,
+     "grizzly_bear": 965,
+     "mountain_caribou": 438,
+     "pronghorn": 0,
+     "wolverine": 438
+    },
+    "season": "summer"
+   }
+  ],
+  "patches": 273,
+  "populations_at_load": {
+   "bighorn_sheep": 439,
+   "elk": 475,
+   "gray_wolf": 475,
+   "grizzly_bear": 734,
+   "mountain_caribou": 325,
+   "pronghorn": 66,
+   "wolverine": 325
+  },
+  "sub_area": 7,
+  "tiles": 4032,
+  "world_dir": "res://data/world/"
+ },
+ "v0.2.0_hand_built": {
+  "agents_at_load": 10,
+  "budget_at_load": 50000,
+  "built": "s7_trans_canada_bow_a at (12, 0)",
+  "load_ms": 4,
+  "months": [
+   {
+    "agents": 7,
+    "budget": 49676,
+    "crossed": 694,
+    "deaths": {
+     "elk/road": 2,
+     "gray_wolf/road": 2,
+     "grizzly_bear/road": 2,
+     "wolverine/road": 1
+    },
+    "month": 1,
+    "ms": 551,
+    "populations": {
+     "bighorn_sheep": 0,
+     "elk": 41,
+     "gray_wolf": 41,
+     "grizzly_bear": 43,
+     "mountain_caribou": 0,
+     "wolverine": 0
+    },
+    "season": "spring"
+   },
+   {
+    "agents": 7,
+    "budget": 51937,
+    "crossed": 1142,
+    "deaths": {
+     "elk/road": 4,
+     "gray_wolf/road": 4,
+     "grizzly_bear/road": 5,
+     "wolverine/road": 1
+    },
+    "month": 2,
+    "ms": 168,
+    "populations": {
+     "bighorn_sheep": 0,
+     "elk": 45,
+     "gray_wolf": 45,
+     "grizzly_bear": 47,
+     "mountain_caribou": 0,
+     "wolverine": 0
+    },
+    "season": "spring"
+   },
+   {
+    "agents": 7,
+    "budget": 53650,
+    "crossed": 1374,
+    "deaths": {
+     "elk/road": 6,
+     "gray_wolf/road": 6,
+     "grizzly_bear/road": 8,
+     "wolverine/road": 1
+    },
+    "month": 3,
+    "ms": 102,
+    "populations": {
+     "bighorn_sheep": 0,
+     "elk": 49,
+     "gray_wolf": 49,
+     "grizzly_bear": 51,
+     "mountain_caribou": 0,
+     "wolverine": 0
+    },
+    "season": "summer"
+   }
+  ],
+  "patches": 3,
+  "populations_at_load": {
+   "bighorn_sheep": 1,
+   "elk": 36,
+   "gray_wolf": 36,
+   "grizzly_bear": 37,
+   "mountain_caribou": 1,
+   "wolverine": 1
+  },
+  "sub_area": 7,
+  "tiles": 268,
+  "world_dir": "res://tests/fixtures/mechanics_world/"
+ },
+ "segment_audit": [
+  {
+   "bordering": [
+    {
+     "group": "forest_complex",
+     "network_tiles": 1945,
+     "patch": 38,
+     "tiles": 24
+    },
+    {
+     "group": "forest_complex",
+     "network_tiles": 697,
+     "patch": 14,
+     "tiles": 179
+    }
+   ],
+   "centre": "(36, 20)",
+   "deficit": 0.358354755784062,
+   "id": "s7_trans_canada_bow_a"
+  },
+  {
+   "bordering": [
+    {
+     "group": "forest_complex",
+     "network_tiles": 46,
+     "patch": 103,
+     "tiles": 45
+    },
+    {
+     "group": "forest_complex",
+     "network_tiles": 1015,
+     "patch": 115,
+     "tiles": 545
+    }
+   ],
+   "centre": "(45, 37)",
+   "deficit": 0.045320197044335,
+   "id": "s7_trans_canada_wolverine"
+  },
+  {
+   "bordering": [
+    {
+     "group": "forest_complex",
+     "network_tiles": 46,
+     "patch": 103,
+     "tiles": 45
+    },
+    {
+     "group": "forest_complex",
+     "network_tiles": 1015,
+     "patch": 115,
+     "tiles": 545
+    }
+   ],
+   "centre": "(42, 33)",
+   "deficit": 0.045320197044335,
+   "id": "s7_trans_canada_redearth"
+  },
+  {
+   "bordering": [
+    {
+     "group": "forest_complex",
+     "network_tiles": 1945,
+     "patch": 38,
+     "tiles": 24
+    },
+    {
+     "group": "forest_complex",
+     "network_tiles": 697,
+     "patch": 14,
+     "tiles": 179
+    }
+   ],
+   "centre": "(33, 13)",
+   "deficit": 0.358354755784062,
+   "id": "s7_trans_canada_castle_ll_b"
+  },
+  {
+   "bordering": [
+    {
+     "group": "forest_complex",
+     "network_tiles": 1015,
+     "patch": 115,
+     "tiles": 545
+    },
+    {
+     "group": "forest_complex",
+     "network_tiles": 697,
+     "patch": 14,
+     "tiles": 179
+    }
+   ],
+   "centre": "(30, 30)",
+   "deficit": 0.686699507389163,
+   "id": "s7_hwy93s_vermilion"
+  },
+  {
+   "bordering": [
+    {
+     "group": "forest_complex",
+     "network_tiles": 1015,
+     "patch": 115,
+     "tiles": 545
+    }
+   ],
+   "centre": "(66, 45)",
+   "deficit": 0.0,
+   "id": "s7_trans_canada_canmore"
+  },
+  {
+   "bordering": [
+    {
+     "group": "cliff",
+     "network_tiles": 1945,
+     "patch": 138,
+     "tiles": 1
+    },
+    {
+     "group": "forest_complex",
+     "network_tiles": 1945,
+     "patch": 58,
+     "tiles": 46
+    },
+    {
+     "group": "forest_complex",
+     "network_tiles": 46,
+     "patch": 103,
+     "tiles": 45
+    }
+   ],
+   "centre": "(46, 29)",
+   "deficit": 0.0236503856041131,
+   "id": "s7_bow_river_castle"
+  }
+ ]
+}

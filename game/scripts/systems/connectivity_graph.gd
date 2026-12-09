@@ -11,6 +11,12 @@
 class_name ConnectivityGraph
 extends RefCounted
 
+## Bumped by every `build`. Patches and their tiles never change between builds,
+## so readers may cache per-patch facts keyed on this (HabitatManager does).
+var generation: int = 0
+## Bumped by every `build` and every new safe link: anything derived from the
+## link structure (habitat quality's connectivity bonus) may cache on this.
+var links_generation: int = 0
 var patches: Array = []           # Array of { id, group, tiles: Array[Vector2i] }
 
 var _world: WorldData
@@ -21,6 +27,8 @@ var _adj: Dictionary = {}              # patch index -> { neighbour index: true 
 
 ## Derive patches and contiguity links for a world from the biome-group registry.
 func build(world: WorldData, biome_groups: Dictionary) -> void:
+	generation += 1
+	links_generation += 1
 	_world = world
 	_aliases = biome_groups.get("terrain_aliases", {})
 	_biome_to_group.clear()
@@ -86,6 +94,8 @@ func _derive_contiguity_links() -> void:
 func add_safe_link(patch_a: int, patch_b: int) -> void:
 	if patch_a == patch_b or not _adj.has(patch_a) or not _adj.has(patch_b):
 		return
+	if not _adj[patch_a].has(patch_b):
+		links_generation += 1
 	_adj[patch_a][patch_b] = true
 	_adj[patch_b][patch_a] = true
 
