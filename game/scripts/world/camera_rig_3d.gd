@@ -1,6 +1,6 @@
 ## The 3D orbit camera (ADR 0023 "Camera"): a pivot on the ground with a
 ## Camera3D on a boom. Pans, zooms, rotates and tilts by mouse, keyboard,
-## trackpad and touch, always inside the named limits in SimulationConstants.
+## trackpad and (through InputRouter and WorldView3D) touch, always inside the named limits in SimulationConstants.
 ## The limit and gesture maths are static and pure so the suite can pin them.
 class_name CameraRig3D
 extends Node3D
@@ -13,6 +13,9 @@ const FALLBACK_VIEWPORT_HEIGHT := 945.0
 ## Set by the owner each frame: false while a modal panel or the world-select
 ## screen owns input, so arrows, Q/E and edge scroll do nothing under it.
 var input_enabled := true
+## Set by the owner each frame: false after a finger touched the screen, so the
+## emulated mouse left at the last touch point never edge-scrolls.
+var edge_scroll_enabled := true
 ## The point on the ground the boom turns about.
 var pivot := Vector3.ZERO
 ## Radians about the vertical axis. 0 puts the camera on +z looking toward -z.
@@ -33,8 +36,6 @@ var _left_panning := false
 var _left_press_at := Vector2.ZERO
 var _right_down := false
 var _middle_down := false
-# Touch points by finger index, in viewport pixels.
-var _touches := {}
 
 func _init() -> void:
 	camera = Camera3D.new()
@@ -110,15 +111,9 @@ static func edge_scroll_direction(pointer: Vector2, size: Vector2, margin: float
 ## spread ratio (above 1 is a pinch out, zoom in); `twist`, the change in the
 ## angle between them in radians (positive is clockwise on screen); and
 ## `mid_delta`, how far their midpoint moved.
+## Kept for the rig's own tests; the maths lives in InputRouter, which owns touch.
 static func two_finger_delta(a0: Vector2, b0: Vector2, a1: Vector2, b1: Vector2) -> Dictionary:
-	var before := b0 - a0
-	var after := b1 - a1
-	var spread := after.length() / before.length() if before.length() > 0.0 else 1.0
-	return {
-		"scale": spread,
-		"twist": wrapf(after.angle() - before.angle(), -PI, PI),
-		"mid_delta": (a1 + b1) * 0.5 - (a0 + b0) * 0.5,
-	}
+	return InputRouter.two_finger_delta(a0, b0, a1, b1)
 
 # --- state -------------------------------------------------------------------
 
@@ -197,7 +192,7 @@ func _process(delta: float) -> void:
 	var key_dir := Vector2(
 			float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT)),
 			float(Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_UP)))
-	if _touches.is_empty() and not (_left_down or _right_down or _middle_down) \
+	if edge_scroll_enabled and not (_left_down or _right_down or _middle_down) \
 			and DisplayServer.window_is_focused():
 		var vp := get_viewport()
 		key_dir += edge_scroll_direction(vp.get_mouse_position(), vp.get_visible_rect().size,
@@ -214,14 +209,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
 		_release_all()
 		return
-	if event is InputEventScreenTouch or event is InputEventScreenDrag:
-		_touch_input(event)
-	elif event is InputEventMouseButton:
-		# Touch screens also send emulated mouse events; the touch path owns them.
-		if event.device != InputEvent.DEVICE_ID_EMULATION:
+	# Touch reaches the rig through InputRouter and the WorldView seam (C45), not
+	# here. Mouse events emulated from touch belong to that path too; and when the
+	# mouse emulates touch, its left button does, so a drag never pans twice.
+	if event is InputEventMouseButton:
+		if _owns_mouse(event):
 			_mouse_button(event)
 	elif event is InputEventMouseMotion:
-		if event.device != InputEvent.DEVICE_ID_EMULATION:
+		if _owns_mouse(event):
 			_mouse_motion(event)
 	elif event is InputEventPanGesture:
 		# A trackpad's two-finger scroll zooms, as it does on the world-select map.
@@ -261,39 +256,19 @@ func _mouse_motion(event: InputEventMouseMotion) -> void:
 	if _middle_down:
 		set_pitch(pitch_deg + event.relative.y * C.CAMERA_DRAG_TILT_DEG_PER_PX)
 
-## One finger pans; two fingers pinch to zoom, twist to rotate and drag
-## vertically together to tilt, all at once.
-func _touch_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			_touches[event.index] = event.position
-		else:
-			_touches.erase(event.index)
-		return
-	var drag := event as InputEventScreenDrag
-	if not _touches.has(drag.index):
-		_touches[drag.index] = drag.position
-	if _touches.size() == 1:
-		drag_pan(drag.position - _touches[drag.index])
-	elif _touches.size() >= 2:
-		var ids := _touches.keys()
-		ids.sort()
-		var a_id: int = ids[0]
-		var b_id: int = ids[1]
-		if drag.index == a_id or drag.index == b_id:
-			var a0: Vector2 = _touches[a_id]
-			var b0: Vector2 = _touches[b_id]
-			var a1 := drag.position if drag.index == a_id else a0
-			var b1 := drag.position if drag.index == b_id else b0
-			var g := two_finger_delta(a0, b0, a1, b1)
-			set_distance(distance / float(g["scale"]))
-			set_yaw(yaw + float(g["twist"]))
-			set_pitch(pitch_deg + (g["mid_delta"] as Vector2).y * C.CAMERA_DRAG_TILT_DEG_PER_PX)
-	_touches[drag.index] = drag.position
+# The real mouse, unless the event came from a finger. While the mouse emulates
+# touch its left button is the router's; right and middle stay here.
+func _owns_mouse(event: InputEvent) -> bool:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return false
+	if InputRouter.project_emulates_touch_from_mouse():
+		var button := event as InputEventMouseButton
+		if button != null and button.button_index == MOUSE_BUTTON_LEFT:
+			return false
+	return true
 
 func _release_all() -> void:
 	_left_down = false
 	_left_panning = false
 	_right_down = false
 	_middle_down = false
-	_touches.clear()

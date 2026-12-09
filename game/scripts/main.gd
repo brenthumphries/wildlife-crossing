@@ -97,6 +97,11 @@ var _snowpack: SnowpackMinigame
 var _info_panel: InformationPanel
 var _toolbar: Toolbar
 var _hint_coach: HintCoach
+## The one input router (C45): touch, and the mouse's left button and motion,
+## become select / inspect / pan / zoom / rotate / tilt / cancel intents here,
+## and this node sends each to whichever screen owns input. Not an autoload:
+## only Main and, through Main, the world-select screen ever feed it.
+var _router: InputRouter
 
 func _ready() -> void:
 	_debug = get_node_or_null("/root/Debug")
@@ -121,6 +126,7 @@ func _ready() -> void:
 	# Framed through the view: the hex basis is sheared, so raw
 	# `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
 	_view.frame_tile(CAMERA_FOCUS_COORD, CAMERA_TILE_PX)
+	_build_input_router()
 
 	_cue_player = AudioStreamPlayer.new()
 	_cue_player.stream = CROSSING_CUE
@@ -242,6 +248,88 @@ func _build_3d_view() -> void:
 	add_child(parked)
 	parked.add_child(_overlay)
 
+## Create the input router and connect its intents.
+func _build_input_router() -> void:
+	_router = InputRouter.new()
+	_router.selected.connect(_on_input_router_selected)
+	_router.inspected.connect(_on_input_router_inspected)
+	_router.panned.connect(_on_input_router_panned)
+	_router.zoomed.connect(_on_input_router_zoomed)
+	_router.rotated.connect(_on_input_router_rotated)
+	_router.tilted.connect(_on_input_router_tilted)
+	_router.cancelled.connect(_on_input_router_cancelled)
+
+## The input router, for tests and for later items' on-screen controls.
+func input_router() -> InputRouter:
+	return _router
+
+## Feed `event` to the router now. The world-select screen calls this for the
+## touches it receives, since it stops them before `_unhandled_input`.
+func _route_touch(event: InputEvent) -> void:
+	_router.feed(event, Time.get_ticks_msec())
+
+## Where the player is pointing: the mouse, or after a finger the last
+## long-press (a finger leaves no hover behind it).
+func _pointer_position() -> Vector2:
+	if _router != null and _router.last_input_was_touch:
+		return _router.last_inspect_position
+	return get_viewport().get_mouse_position()
+
+## A tap or click. On the map a tap picks a road or pins a card (its clicks
+## reach it directly); in build mode it toggles the tile under it.
+func _on_input_router_selected(screen_position: Vector2, from_touch: bool) -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		if from_touch:
+			_world_select.tap_at(screen_position)
+		return
+	if _build_mode != null:
+		_try_toggle_build_tile(screen_position)
+
+## A long-press (the mouse's hover is read each frame in `_process`, as before).
+## On the map it shows the road's highlight and label or a card's summary; in
+## build mode `_pointer_position` now answers this point, so the tile preview
+## and running cost show for it.
+func _on_input_router_inspected(screen_position: Vector2, from_touch: bool) -> void:
+	if not from_touch or _modal_open():
+		return
+	if _selection_active():
+		_world_select.inspect_at(screen_position)
+
+func _on_input_router_panned(screen_delta: Vector2) -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		_world_select.end_touch_inspect()
+		return
+	_view.pan_by(screen_delta)
+
+func _on_input_router_zoomed(factor: float, screen_centre: Vector2) -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		_world_select.zoom_by_factor(factor)
+		return
+	_view.zoom_by(factor, screen_centre)
+
+func _on_input_router_rotated(radians: float) -> void:
+	if not _modal_open() and not _selection_active():
+		_view.rotate_by(radians)
+
+func _on_input_router_tilted(screen_dy: float) -> void:
+	if not _modal_open() and not _selection_active():
+		_view.tilt_by(screen_dy)
+
+## A two-finger tap backs out, as Escape does: the map first, then build mode.
+func _on_input_router_cancelled() -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		_world_select.exit_selection_mode()
+	elif _build_mode != null:
+		_cancel_build()
+
 ## The world view in use, 2D or 3D.
 func world_view() -> WorldView:
 	return _view
@@ -335,12 +423,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		if _build_mode != null:
 			_cancel_build()
-	elif event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT:
+	else:
+		# Touch and the left button go through the router; its `selected` intent
+		# toggles a build tile on release, and only if the press did not drag.
 		# Segment picking arrives via the world-select controller's
 		# `segment_clicked`, not here: that screen consumes its own clicks.
-		if _build_mode != null:
-			_try_toggle_build_tile()
+		_router.feed(event, Time.get_ticks_msec())
 
 # --- text size ---------------------------------------------------------------
 
@@ -578,8 +666,8 @@ func _enter_build_mode(segment_id: String, _sub_area_id: int) -> void:
 	_hint_coach.notify(HintCoach.EVENT_BUILD_MODE_OPENED)
 	_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
 
-func _try_toggle_build_tile() -> void:
-	var coord: Vector2i = _view.screen_to_tile(get_viewport().get_mouse_position())
+func _try_toggle_build_tile(screen_position: Vector2) -> void:
+	var coord: Vector2i = _view.screen_to_tile(screen_position)
 	_build_mode.toggle(coord)
 	_update_build_status_label()
 
@@ -679,6 +767,7 @@ func _open_world_select() -> void:
 		_world_select.attach_hover_picker(_pick_segment_at, _is_dangerous_tile)
 		_world_select.attach_summary_source(_registries()["segments"], _crossings_in_sub_area)
 		_world_select.hover_highlight_changed.connect(_on_hover_highlight_changed)
+		_world_select.attach_touch_router(_route_touch)
 		_confirm_panel = ConfirmPanel.new()
 		_confirm_panel.attach(_world_select)
 		_confirm_panel.attach_reserved_zones(_confirm_panel_reserved_zones)
@@ -767,6 +856,11 @@ func _process(delta: float) -> void:
 	if _rig != null:
 		# The camera keys and edge scroll stop under a modal or the map screen.
 		_rig.input_enabled = not _modal_open() and not _selection_active()
+		_rig.edge_scroll_enabled = not _router.last_input_was_touch
+	if _modal_open():
+		_router.reset()   # a modal swallows the release; never long-press under it
+	else:
+		_router.tick(Time.get_ticks_msec())
 	_sync_calendar()
 	_hud.set_milestones_reached(sim.milestones.reached, sim.milestones.capstone_reached)
 	var crossed := _advance_crossing_window(delta)
@@ -778,7 +872,7 @@ func _process(delta: float) -> void:
 		if _hud:
 			_hud.show_crossing_cue(crossed)
 	if _build_mode != null:
-		_set_on_renderer(&"build_hover", _view.screen_to_tile(get_viewport().get_mouse_position()))
+		_set_on_renderer(&"build_hover", _view.screen_to_tile(_pointer_position()))
 		_update_build_status_label()
 
 func _log(msg: String) -> void:

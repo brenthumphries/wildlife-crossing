@@ -1052,3 +1052,115 @@ func test_confirm_panel_clears_a_clock_panel_that_reaches_into_the_centred_box()
 	var box: Rect2 = confirm._panel_box.get_global_rect()
 	assert_false(box.intersects(wide_clock.grow(ConfirmPanel.ZONE_MARGIN * 0.5)), "box %s clear of the wide clock" % box)
 	assert_true(Rect2(Vector2.ZERO, Vector2(HEADER_WINDOW)).encloses(box), "box inside the window")
+
+# --- touch (C45): every hover fact has a tap or long-press path ---------------
+
+func _screen_touch(at: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.position = at
+	e.pressed = pressed
+	return e
+
+func test_a_long_press_shows_the_segment_highlight_and_label() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.inspect_at(Vector2(50.0, 0.0))
+	assert_eq(_c.hover_tiles, HOVER_DANGEROUS_TILES, "highlight, as hover shows it")
+	assert_eq(_c.hover_label, TOOLTIP_LABEL, "connectivity label, as hover shows it")
+	assert_true(_c.is_touch_inspect())
+
+func test_the_long_press_label_sits_above_the_finger_and_on_screen() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.size = Vector2(400.0, 300.0)
+	var text := Vector2(100.0, 20.0)
+	_c.inspect_at(Vector2(60.0, 200.0))
+	var rect := _c.tooltip_rect(text)
+	assert_almost_eq(rect.end.y, 200.0 - WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001,
+			"wholly above the finger, with room for the fingertip")
+	_c.inspect_at(Vector2(10.0, 10.0))
+	assert_true(Rect2(Vector2.ZERO, _c.size).encloses(_c.tooltip_rect(text)), "clamped")
+
+func test_a_touch_tooltip_flips_below_the_finger_near_the_top() -> void:
+	var box := Vector2(200.0, 96.0)
+	var above := WorldSelectController.touch_tooltip_position(Vector2(300.0, 400.0), box)
+	assert_almost_eq(above.y + box.y, 400.0 - WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001)
+	var below := WorldSelectController.touch_tooltip_position(Vector2(300.0, 60.0), box)
+	assert_almost_eq(below.y, 60.0 + WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001,
+			"no room above: below the finger, never on it")
+
+func test_a_tap_in_segment_mode_picks_the_road_and_drops_the_label() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	var clicks: Array = []
+	_c.segment_clicked.connect(func(at: Vector2) -> void: clicks.append(at))
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c.tap_at(Vector2(50.0, 0.0))
+	assert_eq(clicks, [Vector2(50.0, 0.0)], "as a click does")
+	assert_eq(_c.hover_label, "")
+
+func test_a_pinch_or_drag_drops_what_a_finger_put_up() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c.end_touch_inspect()
+	assert_eq(_c.hover_tiles.size(), 0)
+	_c.inspect_at(Vector2(50.0, 0.0))
+	var before := _c.zoom
+	_c.zoom_by_factor(WorldSelectController.ZOOM_STEP * 1.01)
+	assert_gt(_c.zoom, before, "a spread zooms in")
+	assert_eq(_c.hover_label, "")
+
+func test_mouse_hover_after_a_touch_goes_back_to_the_cursor_offsets() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.size = Vector2(400.0, 300.0)
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c._gui_input(_motion(Vector2(50.0, 40.0)))
+	assert_false(_c.is_touch_inspect())
+	assert_eq(_c.tooltip_rect(Vector2(10, 10)).position,
+			Vector2(50.0, 40.0) + WorldSelectController.TOOLTIP_OFFSET)
+
+func test_a_tap_pins_a_card_summary_and_a_second_tap_takes_it_down() -> void:
+	_c.size = Vector2(WindowFixture.content_size())
+	_c.enter_selection_mode()
+	var rects: Dictionary = _c._card_layout()["rects"]
+	var seven: Vector2 = (rects[7] as Rect2).get_center()
+	var eight: Vector2 = (rects[8] as Rect2).get_center()
+	_c.tap_at(seven)
+	assert_eq(_c._hovered_card_id, 7, "the summary tooltip shows")
+	_c.tap_at(eight)
+	assert_eq(_c._hovered_card_id, 8, "tapping another card moves it")
+	_c.tap_at(eight)
+	assert_eq(_c._hovered_card_id, 0, "a second tap on the same card dismisses it")
+	_c.tap_at(seven)
+	_c.tap_at(Vector2(1.0, 1.0))
+	assert_eq(_c._hovered_card_id, 0, "a tap off the grid dismisses it")
+
+func test_a_long_press_on_a_card_shows_its_summary() -> void:
+	_c.size = Vector2(WindowFixture.content_size())
+	_c.enter_selection_mode()
+	var rect: Rect2 = _c._card_layout()["rects"][8]
+	_c.inspect_at(rect.get_center())
+	assert_eq(_c._hovered_card_id, 8)
+
+func test_touches_go_to_the_router_and_emulated_clicks_pick_nothing() -> void:
+	_c.enter_selection_mode()
+	_zoom_to_px(ACTIVATE_PX)
+	var routed: Array = []
+	_c.attach_touch_router(func(e: InputEvent) -> void: routed.append(e))
+	var clicks: Array = []
+	_c.segment_clicked.connect(func(at: Vector2) -> void: clicks.append(at))
+	_c._gui_input(_screen_touch(Vector2(300.0, 200.0), true))
+	var emulated := _mouse_button(MOUSE_BUTTON_LEFT)
+	emulated.position = Vector2(300.0, 200.0)
+	emulated.device = InputEvent.DEVICE_ID_EMULATION
+	_c._gui_input(emulated)
+	assert_eq(routed.size(), 1, "the touch went to the router")
+	assert_eq(clicks.size(), 0, "the click emulated from it picked no road")
+
+func test_leaving_selection_clears_touch_inspect() -> void:
+	_enter_segment_mode_with_picker()
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c.exit_selection_mode()
+	assert_false(_c.is_touch_inspect())

@@ -136,6 +136,22 @@ func restore_framing(framing: Dictionary) -> void:
 		return
 	rig.restore(framing)
 
+func pan_by(screen_delta: Vector2) -> void:
+	if rig != null:
+		rig.drag_pan(screen_delta)
+
+func zoom_by(factor: float, _screen_centre: Vector2) -> void:
+	if rig != null and factor > 0.0:
+		rig.set_distance(rig.distance / factor)
+
+func rotate_by(radians: float) -> void:
+	if rig != null:
+		rig.set_yaw(rig.yaw + radians)
+
+func tilt_by(screen_dy: float) -> void:
+	if rig != null:
+		rig.set_pitch(rig.pitch_deg + screen_dy * SimulationConstants.CAMERA_DRAG_TILT_DEG_PER_PX)
+
 ## Keep the camera's pivot over the tiles `coords` (the loaded sub-area).
 func bound_to(coords: Array) -> void:
 	if rig != null:
