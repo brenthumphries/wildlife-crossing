@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T13:23-06:00. 18 done, 9 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T13:55-06:00. 19 done, 8 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -28,7 +28,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T13:23-06:00. 18 done, 9 ope
 | C58 Model the full terrain set: all 18 tile types | art | 2 | done | #163 |  |
 | C59 Model the crossings, roads, railway, fences and props | art | 2 | done | #164 |  |
 | C50 Build the corridor-scale world map from real terrain | map | 2 | done | #170 |  |
-| V21 Verify on the iOS Simulator and an Android emulator: boot, play loop, frame time, memory | mobile | 1 | open |  |  |
+| V21 Verify on the iOS Simulator and an Android emulator: boot, play loop, frame time, memory | mobile | 1 | done | #171 |  |
 | C62 Make the app icons and splash for all six platforms in Blender | art | 2 | done | #165 |  |
 | C60 Make the eight species as low-poly models rendered to billboard sprite sheets | art | 3 | open |  |  |
 | C61 Add lighting and the seasonal grade | art | 3 | open |  |  |
