@@ -91,6 +91,18 @@ const TOUCH_TOOLTIP_CLEARANCE := 48.0
 ## How far left of the finger a touch tooltip starts, so it centres roughly on it.
 const TOUCH_TOOLTIP_LEFT := 40.0
 
+## The corridor map (C50): its outline and label colours, and how long the fly-in takes.
+const COLOR_OUTLINE_LOCKED := Color(0.86, 0.86, 0.84, 0.55)
+const COLOR_OUTLINE_OPEN := Color("#E3B94F")
+const COLOR_OUTLINE_HOVER := Color(1.0, 1.0, 1.0, 0.95)
+const OUTLINE_WIDTH := 1.5
+const OUTLINE_WIDTH_OPEN := 3.0
+## A sub-area's label is drawn once its outline spans this many pixels, so the overview stays legible.
+const LABEL_MIN_OUTLINE_PX := 26.0
+const FLY_IN_SECONDS := 1.1
+## The zoom the fly-in ends on, as a multiple of the zoom that starts segment mode's reveal.
+const FLY_IN_ZOOM_MARGIN := 1.02
+
 var _profile := PhoneLayout.Profile.new()
 var _exit_button: Button
 var mode := Mode.INACTIVE
@@ -137,6 +149,12 @@ var _hover_screen_position := Vector2.ZERO
 var _reserved_zones: Callable
 var _reserved_zones_seen: Array[Rect2] = []
 var _framing_saved := false
+## The corridor map view (C50), or null: the card grid is the fallback when the map file is missing.
+var _corridor_view: CorridorMapView = null
+var _corridor: CorridorMap = null
+var _hovered_sub_area_id := 0
+## The zoom a fly-in is easing toward, or 0 when none runs.
+var _fly_goal_zoom := 0.0
 # Supplied by Main: `(event: InputEvent) -> void`, the InputRouter's feed. Touch
 # on this screen goes there; its intents come back as tap_at / inspect_at /
 # zoom_by_factor / end_touch_inspect (C45).
@@ -240,6 +258,8 @@ func enter_selection_mode() -> void:
 		return
 	mode = Mode.WORLD
 	zoom = ZOOM_MIN
+	_fly_goal_zoom = 0.0
+	_sync_corridor()
 	_pan_pending = 0.0
 	_magnify_pending = 0.0
 	show()
@@ -257,6 +277,8 @@ func exit_selection_mode(cancelled: bool = true) -> void:
 	mode = Mode.INACTIVE
 	clear_hover()
 	_hovered_card_id = 0
+	_hovered_sub_area_id = 0
+	_fly_goal_zoom = 0.0
 	_touch_inspect = false
 	_sync_world_view()   # restores the player's framing before anyone hears of the exit
 	hide()
@@ -308,6 +330,7 @@ func set_zoom(value: float) -> void:
 			clamped = locked_max
 			zoom_blocked.emit(focused_sub_area_id)
 	zoom = clamped
+	_sync_corridor()
 	# Frame first, so the mode reads the tile the player will see; then, if the
 	# mode change ended the reveal, put the player's view back.
 	_sync_world_view()
@@ -382,6 +405,84 @@ func card_layer_alpha() -> float:
 		return 0.0
 	return 1.0 - world_reveal()
 
+## Show the whole corridor as real relief behind this controller's outlines and labels, in
+## place of the card grid (C50, ADR 0025). Locked sub-areas get the desaturated treatment.
+func attach_corridor_map(map: CorridorMap) -> void:
+	if _corridor_view != null:
+		_corridor_view.queue_free()
+		_corridor_view = null
+	_corridor = map
+	if map == null:
+		queue_redraw()
+		return
+	_corridor_view = CorridorMapView.new()
+	_corridor_view.name = "CorridorMapView"
+	_corridor_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_corridor_view)
+	_corridor_view.set_map(map, _locked_ids())
+	_sync_corridor()
+	queue_redraw()
+
+## Whether the corridor map stands in for the card grid.
+func has_corridor_map() -> bool:
+	return _corridor_view != null
+
+## The corridor view, for the shot tool and the tests.
+func corridor_view() -> CorridorMapView:
+	return _corridor_view
+
+func _locked_ids() -> Array:
+	var ids: Array = []
+	for id: int in _sub_areas:
+		if not is_sub_area_unlocked(id):
+			ids.append(id)
+	ids.sort()
+	return ids
+
+## How far the camera has flown from the whole corridor toward the focused sub-area, 0..1: the
+## zoom's position between ZOOM_MIN and the zoom where the live world starts to show, on a log scale.
+func corridor_fly() -> float:
+	var end_zoom := deactivate_px() / BASE_TILE_FLAT_TO_FLAT_PX
+	return clampf(log(zoom / ZOOM_MIN) / log(end_zoom / ZOOM_MIN), 0.0, 1.0)
+
+# Point the corridor view at the current zoom and focus, fade it out as the live world comes up.
+func _sync_corridor() -> void:
+	if _corridor_view == null:
+		return
+	var alpha := card_layer_alpha()
+	_corridor_view.modulate.a = alpha
+	_corridor_view.viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS \
+			if alpha > 0.0 else SubViewport.UPDATE_DISABLED
+	_corridor_view.set_locked(_locked_ids())
+	_corridor_view.set_fly(corridor_fly(), _corridor.centre_of(focused_sub_area_id))
+
+## Pick a sub-area on the corridor map: focus it, and if it is open fly in to its live world.
+## A locked one only takes the focus (the camera drifts toward it, no closer than the lock allows).
+func select_sub_area(sub_area_id: int) -> void:
+	if mode != Mode.WORLD or not _sub_areas.has(sub_area_id):
+		return
+	set_focused_sub_area(sub_area_id)
+	if is_sub_area_unlocked(sub_area_id):
+		_fly_goal_zoom = activate_px() / BASE_TILE_FLAT_TO_FLAT_PX * FLY_IN_ZOOM_MARGIN
+	else:
+		_fly_goal_zoom = 0.0
+		zoom_blocked.emit(sub_area_id)
+	_sync_corridor()
+	queue_redraw()
+
+## Advance a running fly-in by `delta` seconds: the zoom eases toward its goal on a log scale.
+func advance_fly(delta: float) -> void:
+	if _fly_goal_zoom <= 0.0 or mode != Mode.WORLD:
+		_fly_goal_zoom = 0.0
+		return
+	var span := log(_fly_goal_zoom / ZOOM_MIN)
+	var rate := span / FLY_IN_SECONDS
+	var next := zoom * exp(rate * delta)
+	if next >= _fly_goal_zoom or rate <= 0.0:
+		next = _fly_goal_zoom
+		_fly_goal_zoom = 0.0
+	set_zoom(next)
+
 ## Hand this controller the world view to frame while the live world shows
 ## through (ADR 0021). `tiles_of(sub_area_id) -> Array` returns the hex
 ## coordinates of the sub-area to frame. The view's own framing is saved when
@@ -444,6 +545,8 @@ func update_hover(screen_position: Vector2) -> void:
 func card_at(screen_position: Vector2) -> int:
 	if mode != Mode.WORLD or card_layer_alpha() <= 0.0:
 		return 0
+	if _corridor_view != null:
+		return _corridor_view.sub_area_at_screen(screen_position)
 	var layout := _card_layout()
 	for id: int in layout["rects"]:
 		if (layout["rects"][id] as Rect2).has_point(screen_position):
@@ -455,12 +558,19 @@ func _update_card_hover(screen_position: Vector2) -> void:
 	if id == _hovered_card_id and (id == 0 or screen_position == _hover_position):
 		return
 	_hovered_card_id = id
+	_hovered_sub_area_id = id
 	_hover_position = screen_position
 	queue_redraw()
 
 ## The HUD panels resize a frame after a text-scale change; redraw when they move.
-func _process(_delta: float) -> void:
-	if mode == Mode.INACTIVE or not _reserved_zones.is_valid():
+func _process(delta: float) -> void:
+	if mode == Mode.INACTIVE:
+		return
+	if _fly_goal_zoom > 0.0:
+		advance_fly(delta)
+	if _corridor_view != null and _corridor_view.camera_moving():
+		queue_redraw()   # the outlines follow the camera
+	if not _reserved_zones.is_valid():
 		return
 	var zones: Array[Rect2] = []
 	zones.assign(_reserved_zones.call())
@@ -488,7 +598,10 @@ func tap_at(screen_position: Vector2) -> void:
 	if mode != Mode.WORLD:
 		return
 	var id := card_at(screen_position)
-	if id != 0 and id != _hovered_card_id:
+	if _corridor_view != null and id != 0:
+		end_touch_inspect()
+		select_sub_area(id)
+	elif id != 0 and id != _hovered_card_id:
 		inspect_at(screen_position)
 	else:
 		end_touch_inspect()
@@ -577,6 +690,7 @@ func set_focused_sub_area(sub_area_id: int) -> void:
 	focused_sub_area_id = sub_area_id
 	sub_area_focused.emit(sub_area_id)
 	set_zoom(zoom)
+	_sync_corridor()
 
 func is_sub_area_unlocked(sub_area_id: int) -> bool:
 	return bool(_unlocked.get(sub_area_id, false))
@@ -600,6 +714,7 @@ func card_texture(sub_area_id: int) -> Texture2D:
 ## (Phase 5); this controller only reflects it (PRD non-goal).
 func unlock_sub_area(sub_area_id: int) -> void:
 	_unlocked[sub_area_id] = true
+	_sync_corridor()
 	_sync_world_view()
 	queue_redraw()
 
@@ -714,6 +829,10 @@ func _gui_input(event: InputEvent) -> void:
 		zoom_out()
 	elif event.button_index == MOUSE_BUTTON_LEFT and mode == Mode.SEGMENT:
 		segment_clicked.emit(event.position)
+	elif event.button_index == MOUSE_BUTTON_LEFT and mode == Mode.WORLD and _corridor_view != null:
+		var picked := card_at(event.position)
+		if picked != 0:
+			select_sub_area(picked)
 	# Every press, wheel or not, stops here — nothing falls through to the world.
 	if is_inside_tree():
 		accept_event()
@@ -726,7 +845,9 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var card_alpha := card_layer_alpha()
 	var layout := _card_layout()
-	if card_alpha > 0.0:
+	if card_alpha > 0.0 and _corridor_view != null:
+		_draw_corridor_overlay(font, card_alpha)
+	elif card_alpha > 0.0:
 		_draw_card_grid(font, card_alpha, layout)
 	# Backed like the HUD's clusters: over the live world the panel keeps it readable.
 	var header_size := TextScale.size(TextScale.SMALL)
@@ -742,6 +863,55 @@ func _draw() -> void:
 	if card_alpha > 0.0 and _hovered_card_id != 0:
 		_draw_tooltip(font, _hovered_card_id)
 	_draw_hover_tooltip(font)
+
+# The 12 outlines over the relief, each labelled with its name once it is big enough to read.
+# Open sub-areas glow gold; locked ones stay a quiet pale line (the terrain under them is desaturated).
+func _draw_corridor_overlay(font: Font, alpha: float) -> void:
+	var font_size := TextScale.size(TextScale.SMALL)
+	var ids: Array = _sub_areas.keys()
+	ids.sort()
+	var placed: Array[Rect2] = []
+	# Open and hovered sub-areas claim their label first, so a crowded stretch never hides them.
+	var order: Array = ids.filter(func(i: int) -> bool: return is_sub_area_unlocked(i) or i == _hovered_sub_area_id)
+	order.append_array(ids.filter(func(i: int) -> bool: return not order.has(i)))
+	for id: int in order:
+		var outline := _corridor_view.outline_on_screen(id)
+		if outline.size() < 3:
+			continue
+		var open := is_sub_area_unlocked(id)
+		var colour := COLOR_OUTLINE_OPEN if open else COLOR_OUTLINE_LOCKED
+		var width := OUTLINE_WIDTH_OPEN if open else OUTLINE_WIDTH
+		if id == _hovered_sub_area_id:
+			colour = COLOR_OUTLINE_HOVER
+			width = OUTLINE_WIDTH_OPEN
+		draw_polyline(outline, _faded(colour, alpha), width, true)
+		var box := Rect2(outline[0], Vector2.ZERO)
+		for p: Vector2 in outline:
+			box = box.expand(p)
+		if maxf(box.size.x, box.size.y) < LABEL_MIN_OUTLINE_PX and not open:
+			continue
+		_draw_outline_label(font, font_size, id, open, alpha, placed)
+
+func _draw_outline_label(font: Font, font_size: int, id: int, open: bool, alpha: float,
+		placed: Array[Rect2]) -> void:
+	var label := String(_sub_areas[id].get("name", str(id)))
+	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+	var anchor := _corridor_view.cell_to_screen(_corridor.centre_of(id))
+	if anchor == Vector2.INF:
+		return
+	var pad := Vector2(5.0, 2.0)
+	var rect := Rect2(anchor - Vector2(text_size.x * 0.5, 0.0) - pad,
+			text_size + pad * 2.0)
+	for other: Rect2 in placed:
+		if other.intersects(rect):
+			return
+	placed.append(rect)
+	draw_rect(rect, _faded(COLOR_LABEL_SCRIM, alpha))
+	draw_string(font, rect.position + pad + Vector2(0.0, font.get_ascent(font_size)), label,
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
+			_faded(COLOR_TEXT if open else COLOR_TEXT_DIM, alpha))
+	if not open:
+		_draw_lock_glyph(rect.position + Vector2(-20.0, -2.0), alpha)
 
 func _draw_hover_tooltip(font: Font) -> void:
 	if hover_label.is_empty():
@@ -760,10 +930,14 @@ func _draw_hover_tooltip(font: Font) -> void:
 func _header_text() -> String:
 	var area_name := String(_sub_areas.get(focused_sub_area_id, {}).get("name", str(focused_sub_area_id)))
 	if _profile.touch:
+		if mode == Mode.WORLD and _corridor_view != null:
+			return "Yellowstone to Yukon — tap an open sub-area to fly in, or pinch to zoom"
 		if mode == Mode.WORLD:
 			return "%s — pinch to zoom in, then pick a road to cross (%.1f px/tile)" \
 					% [area_name, tile_px()]
 		return "%s — tap a road to pick it (%.1f px/tile) · pinch to zoom" % [area_name, tile_px()]
+	if mode == Mode.WORLD and _corridor_view != null:
+		return "Yellowstone to Yukon — click an open sub-area to fly in, or scroll to zoom · Esc to exit"
 	if mode == Mode.WORLD:
 		return "%s — zoom in to pick a road to cross (%.1f px/tile) · Esc to exit" \
 				% [area_name, tile_px()]
