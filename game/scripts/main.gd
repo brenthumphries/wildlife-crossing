@@ -121,7 +121,10 @@ func _ready() -> void:
 	# The one place the renderer choice is read (ADR 0023: 3D behind a flag,
 	# 2D the default until parity).
 	renderer_choice = renderer_override if not renderer_override.is_empty() \
-			else WorldView.renderer_from_args(OS.get_cmdline_user_args())
+			else WorldView.renderer_from_args(LaunchArgs.user_args())
+
+	if PerfProbe.enabled():
+		add_child(PerfProbe.new())
 
 	_overlay = ConnectivityOverlay.new()
 	_overlay.setup(sim.world, sim.graph, _sub_area_segments(TUTORIAL_SUB_AREA))
