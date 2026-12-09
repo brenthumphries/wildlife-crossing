@@ -18,6 +18,9 @@ status: active
 > asserts** (unchanged since 2026-11-02). Latest run on `main`: **success** on
 > `f33dfa9` at 2026-11-07T18:49:44Z. Previous plan: [[2026-11-02-next-build]].
 
+> [!success] Amendment 2026-12-08 — **B9 is closed: v0.2.0 is published and is the latest release.**
+> Tag `v0.2.0` is on `f80af58`. The macOS `.dmg` is signed, notarized (submission `d82cadc6-a69c-4da4-8279-e2b2616a9c7a`, Accepted) and stapled with the licence notices inside; the Windows and Linux builds and a GPG-signed `SHA256SUMS.txt` are attached. `binary-check.yml` run 48206149611 passes on the published Windows and Linux binaries, and A8 passes on a clean Mac. D7 is done (#149), and the version fields read 0.2.0 (#148). Still open: D8, D9, Q2, D4, V5. Not verified: the Continue path with a v0.1.0 save, the exact window floor size. The signing runbook needs two fixes found during the cut. See [[../daily-logs/2026-12-08]].
+
 > [!success] Amendment 2026-11-23 — **V19 passes; D7 is drafted.**
 > Brent walked V19 windowed at 100% and 175% on `main` at `9e856fa` with no failures, so the fix list is empty. CI on `main` at `9e856fa` is green, including the Windows smoke test. The v0.2.0 release notes are drafted (`docs/release-notes/v0.2.0.md`, date and Downloads still to set at the cut), and the baseline and window decision is recorded in `docs/roadmap.md`. D8 is not done. Still open: B9, D8, D9, Q2, D4, V5. Not verified: loading a v0.1.0 save, the exact window floor size, the Mac and Linux boot. See [[../daily-logs/2026-11-23]].
 
