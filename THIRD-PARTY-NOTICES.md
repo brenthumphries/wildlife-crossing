@@ -138,6 +138,95 @@ OFL Reserved Font Names may not be used for modified versions of these fonts.
 
 ---
 
+## Geography source data (fetched by `tools/geo_fetch.py`, not committed)
+
+ADR 0025 derives the sub-area maps and the corridor world map from the sources
+below. `tools/geo_fetch.py` downloads them to a cache **outside the repository**
+(`~/wildlife-sprint/cache/geo/`); `tools/geo_sources.json` records each URL,
+licence and SHA-256 checksum. None of the raw data is committed and none of it
+is in an exported binary. What ships is **derived data in `game/data/`** (hex
+elevation, land-cover class, water and road flags), so the attribution
+obligations below attach to that derived data and travel with it. Licence texts
+were read from the publisher on 2026-12-08. No OpenStreetMap or other ODbL or
+share-alike data is used.
+
+### Copernicus DEM GLO-90 (elevation)
+
+Source: <https://registry.opendata.aws/copernicus-dem/> (COG tiles, 2021 release)
+License: Licence for COP-DEM-GLO-90-F, "Global 90m Full, Free & Open". Full
+text: <https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf>
+(Article 4 grants reproduction, distribution, communication to the public and
+adaptation; Article 5 makes it free of charge).
+
+Attribution, as published (Article 6a):
+
+```
+© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+```
+
+Where the data are adapted or modified (Article 6b) the notice reads
+"produced using Copernicus WorldDEM-90" followed by the same text. Article 6c
+requires this sentence in any notice covering distribution of the data or a
+derivative: "The organisations in charge of the Copernicus programme by law or
+by delegation do not incur any liability for any use of the Copernicus
+WorldDEM-90". Article 6d forbids implying official endorsement.
+
+Obligation on derived data: **hex elevations in `game/data/` carry the 6b notice
+and the 6c sentence.** This is an attribution-and-disclaimer term that sits
+beside CC0 for that data. It is flagged for the product owner (see the C48
+notes) and the CC0 statement for `game/data/` should say so.
+
+### Copernicus Global Land Service Land Cover 100 m (land cover)
+
+Source: <https://zenodo.org/records/3939050> (collection 3, epoch 2019, v3.0.1,
+discrete classification map; DOI 10.5281/zenodo.3939050)
+License: Creative Commons Attribution 4.0 International (CC BY 4.0) —
+<https://creativecommons.org/licenses/by/4.0/>
+
+Attribution (the publisher's record gives the creators and DOI; this is the
+data citation built from them):
+
+```
+Buchhorn, M.; Smets, B.; Bertels, L.; De Roo, B.; Lesiv, M.; Tsendbazar, N.-E.;
+Herold, M.; Fritz, S. (2020): Copernicus Global Land Service: Land Cover 100m:
+collection 3: epoch 2019: Globe. Zenodo. https://doi.org/10.5281/zenodo.3939050
+```
+
+Obligation on derived data: CC BY 4.0 requires credit, a link to the licence and
+an indication that changes were made. Land-cover classes in `game/data/` are a
+resampled, reclassified adaptation: say so wherever the credit appears. CC BY 4.0
+forbids adding legal terms that restrict others, which is compatible with
+releasing the derived data under CC0 only if the credit is kept; flagged for the
+product owner.
+
+### Natural Earth (rivers, lakes, roads, railways, state and province boundaries)
+
+Source: <https://www.naturalearthdata.com/> (1:10m physical and cultural vectors:
+`ne_10m_rivers_lake_centerlines`, `ne_10m_rivers_north_america`, `ne_10m_lakes`,
+`ne_10m_roads`, `ne_10m_railroads`, `ne_10m_admin_1_states_provinces`)
+License: Public domain — <https://www.naturalearthdata.com/about/terms-of-use/>
+
+Terms, as published: "All versions of Natural Earth raster + vector map data
+found on this website are in the public domain. You may use the maps in any
+manner, including modifying the content and design, electronic dissemination,
+and offset printing. ... Crediting the authors is unnecessary." The publisher
+suggests, for those who wish to cite: "Made with Natural Earth. Free vector and
+raster map data @ naturalearthdata.com."
+
+No obligation on derived data. The in-game credits may carry the courtesy line.
+
+### What these sources lose
+
+- Roads and railways come from Natural Earth at 1:10m scale, so minor roads,
+  logging roads and trails are absent; only primary routes appear. Canada's
+  National Road Network and US TIGER are finer but were not fetched in this item.
+- Rivers and lakes at 1:10m omit small streams and ponds. HydroRIVERS and the
+  national hydrography datasets are finer but were not fetched.
+- Copernicus DEM is a surface model (includes forest canopy), so forested
+  ridges read a few metres high; at about 1 km per hex this is negligible.
+
+---
+
 ## Maintenance
 
 Update this file whenever a dependency is added, removed, or upgraded:
