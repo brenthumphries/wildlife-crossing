@@ -155,5 +155,7 @@ Outputs and screenshots land under `builds/` (gitignored).
   `game/`, and a deny rule in this sprint blocked staging a copy of `LICENSE` there.
 - **CI:** `android-export` runs in `ci.yml` as a non-required, tolerated job (unmeasured on
   the runner until its first run; capped at 15 minutes).
-- The app icon is a plain placeholder (`game/assets/ui/app_icon_placeholder.png`); iOS
-  export fails without one. C62 replaces it.
+- App icons and the boot splash come from one Blender scene (C62): `python3 tools/make_icons.py`
+  rewrites `game/assets/icons/` (iOS, Android adaptive, macOS `.icns`, Windows `.ico`, Linux PNGs)
+  and `game/assets/ui/splash.png`. The presets and `project.godot` point at them. Linux has no
+  preset icon option; it uses `config/icon`.
