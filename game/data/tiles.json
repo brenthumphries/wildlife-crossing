@@ -79,6 +79,11 @@
       "is_impassable": true, "is_hazardous": false, "hazard_mortality_env": null,
       "biome": null, "terrain_suitability": null, "sprite_set": "barrier_fence" },
 
+    { "id": "railway", "display_name": "Railway", "category": "terrain",
+      "is_impassable": false, "is_hazardous": false, "hazard_mortality_env": null,
+      "biome": "grassland", "terrain_suitability": {"grassland": 10},
+      "sprite_set": "terrain_railway" },
+
     { "id": "urban", "display_name": "Urban", "category": "barrier",
       "is_impassable": true, "is_hazardous": false, "hazard_mortality_env": null,
       "biome": null, "terrain_suitability": null, "sprite_set": "barrier_urban" },

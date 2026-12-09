@@ -29,6 +29,8 @@ from rasterio.windows import from_bounds
 REPO = Path(__file__).resolve().parent.parent
 WORLD_DIR = REPO / "game" / "data" / "world"
 MANIFEST = REPO / "tools" / "geo_sources.json"
+# Per-sub-area overrides (window, towns, reference points, crossing sites): C51.
+OVERRIDES_DIR = REPO / "tools" / "geo_overrides"
 CACHE = Path.home() / "wildlife-sprint" / "cache" / "geo"
 
 # --- Hex geometry (ADR 0023): pointy-top, 1 km flat-to-flat -------------------
@@ -85,10 +87,13 @@ RULES = {
     "treeline_at_43n_m": 3100.0,     # treeline altitude falls with latitude
     "treeline_drop_per_deg_m": 95.0,
     "river_line_sample_m": 250.0,    # densify mapped lines so no hex is skipped
+    "town_built_share": 0.05,        # built-up share that grows a listed town (overrides) past its seed hex
 }
 
 # Only these Natural Earth road classes count as hazards (major highways).
 ROAD_TYPES = {"Major Highway", "Secondary Highway", "Road"}
+# Natural Earth railroad classes drawn as the railway tile.
+RAIL_CLASSES = {"Railroad"}
 # Windows where the rainforest rule (old_growth) applies: the inland temperate rainforest.
 OLD_GROWTH_WINDOWS = {5}
 
@@ -99,7 +104,7 @@ PREVIEW_COLORS = {
     "alpine_meadow": (150, 190, 140), "subalpine": (96, 130, 100),
     "alpine_grassland": (175, 195, 120), "boreal": (58, 100, 84), "wetland": (96, 150, 140),
     "cliff": (110, 100, 96), "road": (220, 80, 60), "river": (60, 130, 220),
-    "lake": (30, 80, 170), "urban": (230, 190, 70),
+    "lake": (30, 80, 170), "urban": (230, 190, 70), "railway": (120, 60, 140),
 }
 
 
@@ -161,25 +166,27 @@ def unzip_shp(zip_path, tmp, stem=None):
 class Window:
     """A hex window and the projection tying lon/lat to its hexes."""
 
-    def __init__(self, lat, lon):
+    def __init__(self, lat, lon, cols=GRID_COLS, rows=GRID_ROWS):
         self.lat, self.lon = lat, lon
+        self.cols, self.rows = cols, rows
         self.crs = CRS.from_proj4(f"+proj=laea +lat_0={lat} +lon_0={lon} +datum=WGS84 +units=m")
         self.fwd = Transformer.from_crs("EPSG:4326", self.crs, always_xy=True)
         self.inv = Transformer.from_crs(self.crs, "EPSG:4326", always_xy=True)
         self.size = HEX_M / math.sqrt(3)       # centre to corner
-        self.half_w = GRID_COLS * HEX_M / 2
-        self.half_h = GRID_ROWS * HEX_M * ROW_STEP / 2
-        self.q_shift = (GRID_ROWS - 1) // 2
+        self.half_w = cols * HEX_M / 2
+        self.half_h = rows * HEX_M * ROW_STEP / 2
+        self.q_shift = (rows - 1) // 2
+        self.n = cols * rows
 
     def centers_xy(self):
         """(cols, rows) arrays and the x, y (metres, y up) of every hex centre."""
-        rows, cols = np.mgrid[0:GRID_ROWS, 0:GRID_COLS]
+        rows, cols = np.mgrid[0:self.rows, 0:self.cols]
         x = HEX_M * (cols + 0.5 * (rows & 1)) - self.half_w + HEX_M / 4
         y = self.half_h - HEX_M * ROW_STEP * rows - HEX_M * ROW_STEP / 2
         return rows, cols, x, y
 
     def hex_of_xy(self, x, y):
-        """Flat index (row * GRID_COLS + col) of the hex under each point, or -1."""
+        """Flat index (row * cols + col) of the hex under each point, or -1."""
         xr = x + self.half_w - HEX_M / 4
         yd = self.half_h - y - HEX_M * ROW_STEP / 2   # y down, relative to row 0 centre
         qf = (math.sqrt(3) / 3 * xr - yd / 3) / self.size
@@ -194,8 +201,8 @@ class Window:
         r = np.where(fix_r, -q - s, r)
         r = r.astype(int)
         col = q.astype(int) + (r - (r & 1)) // 2
-        ok = (r >= 0) & (r < GRID_ROWS) & (col >= 0) & (col < GRID_COLS)
-        return np.where(ok, r * GRID_COLS + col, -1)
+        ok = (r >= 0) & (r < self.rows) & (col >= 0) & (col < self.cols)
+        return np.where(ok, r * self.cols + col, -1)
 
     def lonlat_bounds(self, margin_m=3000):
         xs = np.linspace(-self.half_w - margin_m, self.half_w + margin_m, 60)
@@ -264,7 +271,7 @@ def rasterize_lines(win, parts_lonlat, hex_hits):
 # --- Per-window build ----------------------------------------------------------
 
 def hex_stats(win, bounds):
-    n = GRID_ROWS * GRID_COLS
+    n = win.n
     # Land cover shares.
     lc, lc_tf = read_landcover(bounds)
     lon, lat = pixel_lonlat(lc_tf, lc.shape)
@@ -312,14 +319,16 @@ def hex_stats(win, bounds):
 
 
 def line_layers(win, bounds):
-    n = GRID_ROWS * GRID_COLS
+    """Hexes crossed by mapped rivers, major roads and railways (Natural Earth)."""
+    n = win.n
     river = np.zeros(n, dtype=bool)
     road = np.zeros(n, dtype=bool)
-    lake_poly = np.zeros(n, dtype=bool)
+    rail = np.zeros(n, dtype=bool)
     with tempfile.TemporaryDirectory() as tmp:
         for zname, kinds in (("hydrography/ne_10m_rivers_north_america.zip", "river"),
                              ("hydrography/ne_10m_rivers_lake_centerlines.zip", "river"),
-                             ("roads/ne_10m_roads.zip", "road")):
+                             ("roads/ne_10m_roads.zip", "road"),
+                             ("roads/ne_10m_railroads.zip", "rail")):
             shp = unzip_shp(CACHE / zname, Path(tmp) / Path(zname).stem)
             attrs = read_dbf(shp.with_suffix(".dbf"))
             for idx, parts in read_shp_lines(shp, bounds):
@@ -328,20 +337,76 @@ def line_layers(win, bounds):
                     if row.get("type") not in ROAD_TYPES:
                         continue
                     rasterize_lines(win, parts, road)
+                elif kinds == "rail":
+                    if row.get("featurecla") not in RAIL_CLASSES:
+                        continue
+                    rasterize_lines(win, parts, rail)
                 else:
                     if "Centerline" in row.get("featurecla", "") and "Lake" in row.get("featurecla", ""):
                         continue   # a path drawn through a lake, not a river
                     rasterize_lines(win, parts, river)
-    return river, road, lake_poly
+    return river, road, rail
 
 
-def classify(win, shares, elev, p90, relief, river, road):
+def town_mask(win, shares, towns, blocked=None):
+    """Hexes of each listed town: the hex under the town's point, grown through
+    neighbours whose built-up share reaches RULES["town_built_share"], up to
+    the town's radius. Land cover alone misses small towns at 100 m (C51)."""
+    n = win.n
+    mask = np.zeros(n, dtype=bool)
+    if not towns:
+        return mask
+    rows, cols, cx, cy = win.centers_xy()
+    cx, cy = cx.ravel(), cy.ravel()
+    for town in towns:
+        x, y = win.fwd.transform(town["lon"], town["lat"])
+        seed = int(win.hex_of_xy(np.array([x]), np.array([y]))[0])
+        if seed < 0:
+            raise SystemExit(f"town {town['name']} lies outside the window")
+        if blocked is not None and blocked[seed]:
+            # The town's point falls on a road, river or rail hex: seed the
+            # nearest free hex instead, so the line stays unbroken.
+            free = np.flatnonzero(~blocked)
+            seed = int(free[np.argmin(np.hypot(cx[free] - x, cy[free] - y))])
+        mask[seed] = True
+        reach = town["radius_km"] * 1000.0
+        frontier = [seed]
+        while frontier:
+            i = frontier.pop()
+            for j in neighbours_flat(win, i):
+                if mask[j] or shares["built"][j] < RULES["town_built_share"]:
+                    continue
+                if blocked is not None and blocked[j]:
+                    continue
+                if math.hypot(cx[j] - x, cy[j] - y) > reach:
+                    continue
+                mask[j] = True
+                frontier.append(j)
+    return mask
+
+
+def neighbours_flat(win, i):
+    """Flat indices of the in-window hex neighbours of flat index i (odd-r offset)."""
+    r, c = divmod(i, win.cols)
+    odd = r & 1
+    deltas = ((0, -1), (0, 1), (-1, -1 + odd), (-1, odd), (1, -1 + odd), (1, odd))
+    out = []
+    for dr, dc in deltas:
+        rr, cc = r + dr, c + dc
+        if 0 <= rr < win.rows and 0 <= cc < win.cols:
+            out.append(rr * win.cols + cc)
+    return out
+
+
+def classify(win, shares, elev, p90, relief, river, road, rail=None, town=None):
     """Apply RULES to every hex; returns tile ids (array of str)."""
     R = RULES
-    n = GRID_ROWS * GRID_COLS
+    n = win.n
     tiles = np.empty(n, dtype=object)
     tl = treeline_m(win.lat)
     northern = win.lat >= R["boreal_min_lat"]
+    rail = np.zeros(n, dtype=bool) if rail is None else rail
+    town = np.zeros(n, dtype=bool) if town is None else town
     for i in range(n):
         s = {k: v[i] for k, v in shares.items()}
         e = elev[i]
@@ -352,7 +417,9 @@ def classify(win, shares, elev, p90, relief, river, road):
             tiles[i] = "road"
         elif river[i]:
             tiles[i] = "river"
-        elif s["built"] >= R["urban_built_share"]:
+        elif rail[i]:
+            tiles[i] = "railway"
+        elif town[i] or s["built"] >= R["urban_built_share"]:
             tiles[i] = "urban"
         elif s["wet"] >= R["wetland_share"]:
             tiles[i] = "wetland"
@@ -391,19 +458,24 @@ def classify(win, shares, elev, p90, relief, river, road):
     return tiles
 
 
-def build_window(sub_id, lat, lon, note):
-    win = Window(lat, lon)
+def build_window(sub_id, lat, lon, note, override=None):
+    override = override or {}
+    wo = override.get("window", {})
+    lat, lon, note = wo.get("centre_lat", lat), wo.get("centre_lon", lon), wo.get("centred_on", note)
+    win = Window(lat, lon, wo.get("cols", GRID_COLS), wo.get("rows", GRID_ROWS))
     win.id = sub_id
     bounds = win.lonlat_bounds()
     shares, elev, p90, relief = hex_stats(win, bounds)
-    river, road, _ = line_layers(win, bounds)
-    tiles = classify(win, shares, elev, p90, relief, river, road)
+    river, road, rail = line_layers(win, bounds)
+    blocked = road | river | rail | (shares["water"] >= RULES["lake_water_share"])
+    town = town_mask(win, shares, override.get("towns", []), blocked)
+    tiles = classify(win, shares, elev, p90, relief, river, road, rail, town)
     base = int(math.floor(elev.min() / ELEVATION_STEP_M) * ELEVATION_STEP_M)
     steps = np.rint((elev - base) / ELEVATION_STEP_M).astype(int)
     cells = []
-    for r in range(GRID_ROWS):
-        for c in range(GRID_COLS):
-            i = r * GRID_COLS + c
+    for r in range(win.rows):
+        for c in range(win.cols):
+            i = r * win.cols + c
             q, rr = win.axial(r, c)
             cells.append({"q": int(q), "r": int(rr), "tile": str(tiles[i]),
                           "elevation": int(steps[i])})
@@ -414,10 +486,175 @@ def build_window(sub_id, lat, lon, note):
         "elevation_step_m": ELEVATION_STEP_M,
         "elevation_base_m": base,
         "window": {"centre_lat": lat, "centre_lon": lon, "hex_km": HEX_KM,
-                   "cols": GRID_COLS, "rows": GRID_ROWS, "centred_on": note},
+                   "cols": win.cols, "rows": win.rows, "centred_on": note},
         "cells": cells,
     }
     return doc, win
+
+
+# --- Reference checks and segments (C51) -------------------------------------
+# These work on axial coordinates and a {(q, r): tile} map, so they are testable
+# without the geo cache. `anchor_of` projects a lon/lat to the axial hex under it.
+
+AXIAL_DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1))
+SEGMENT_HALF_LENGTH = 4      # hexes of highway or river either side of a site's centre
+SITE_SEARCH_RADIUS = 4       # how far (hexes) a site may snap to reach its hazard line
+
+
+def axial_distance(a, b):
+    dq, dr = a[0] - b[0], a[1] - b[1]
+    return (abs(dq) + abs(dr) + abs(dq + dr)) // 2
+
+
+def anchor_of(win, lat, lon):
+    """Axial (q, r) of the hex under lon/lat, or None outside the window."""
+    x, y = win.fwd.transform(lon, lat)
+    i = int(win.hex_of_xy(np.array([x]), np.array([y]))[0])
+    if i < 0:
+        return None
+    r, c = divmod(i, win.cols)
+    return win.axial(r, c)
+
+
+def tile_map(doc):
+    return {(c["q"], c["r"]): c["tile"] for c in doc["cells"]}
+
+
+def check_references(tiles, refs, tolerance_hexes):
+    """For each reference point (anchor + expected tile), the hex distance to the
+    nearest hex of that tile. A point passes when that distance is within
+    tolerance. Returns a list of result dicts in input order."""
+    by_tile = {}
+    for coord, t in tiles.items():
+        by_tile.setdefault(t, []).append(coord)
+    out = []
+    for ref in refs:
+        anchor = ref["anchor"]
+        candidates = by_tile.get(ref["tile"], [])
+        tol = ref.get("tolerance_hexes", tolerance_hexes)
+        dist = None if anchor is None else min(
+            (axial_distance(anchor, c) for c in candidates), default=None)
+        out.append({"label": ref["label"], "tile": ref["tile"],
+                    "anchor": None if anchor is None else list(anchor),
+                    "nearest_hexes": dist, "tolerance_hexes": tol,
+                    "ok": dist is not None and dist <= tol})
+    return out
+
+
+def _ring_sides(tiles, core, segment, habitat):
+    """Connected pieces of the non-segment ring around `core` that hold habitat."""
+    ring = set()
+    for c in core:
+        for dq, dr in AXIAL_DIRS:
+            nb = (c[0] + dq, c[1] + dr)
+            if nb in tiles and nb not in segment and nb not in core:
+                ring.add(nb)
+    sides, seen = [], set()
+    for start in ring:
+        if start in seen:
+            continue
+        piece, stack = [], [start]
+        seen.add(start)
+        while stack:
+            cur = stack.pop()
+            piece.append(cur)
+            for dq, dr in AXIAL_DIRS:
+                nb = (cur[0] + dq, cur[1] + dr)
+                if nb in ring and nb not in seen:
+                    seen.add(nb)
+                    stack.append(nb)
+        if any(tiles[p] in habitat for p in piece):
+            sides.append(piece)
+    return sides
+
+
+def derive_segments(tiles, sites, habitat, used=None):
+    """Cut one segment per site out of the hazard line it names.
+
+    A site gives an `anchor` (axial hex of its real or inferred position) and a
+    `hazard_type` (road or river). The segment's centre is the nearest hex of that
+    hazard, within SITE_SEARCH_RADIUS, where a one-hex crossing would have habitat
+    on both sides (ADR 0016's two-sided core). Its tiles are that hazard's hexes
+    reachable from the centre within SEGMENT_HALF_LENGTH steps along the line,
+    never shared with an earlier segment. Returns (segments, problems)."""
+    used = set() if used is None else set(used)
+    segments, problems = [], []
+    for site in sites:
+        hz = site["hazard_type"]
+        anchor = site["anchor"]
+        if anchor is None:
+            problems.append(f"{site['id']}: outside the window")
+            continue
+        radius = site.get("search_radius", SITE_SEARCH_RADIUS)
+        line = [c for c, t in tiles.items() if t == hz and c not in used
+                and axial_distance(c, anchor) <= radius]
+        line.sort(key=lambda c: (axial_distance(c, anchor), c))
+        chosen = None
+        for centre in line:
+            chain = _chain(tiles, centre, hz, used)
+            if len(_ring_sides(tiles, [centre], chain, habitat)) >= 2:
+                chosen = (centre, chain)
+                break
+        if chosen is None:
+            problems.append(f"{site['id']}: no {hz} hex within {radius} with habitat on both sides")
+            continue
+        centre, chain = chosen
+        used.update(chain)
+        surround = sorted({(c[0] + dq, c[1] + dr) for c in chain for dq, dr in AXIAL_DIRS
+                           if (c[0] + dq, c[1] + dr) in tiles
+                           and (c[0] + dq, c[1] + dr) not in chain
+                           and tiles[(c[0] + dq, c[1] + dr)] in habitat})
+        seg = {"id": site["id"], "sub_area_id": site["sub_area_id"], "label": site["label"],
+               "tiles": [list(c) for c in sorted(chain)],
+               "surround_tiles": [list(c) for c in surround],
+               "hazard_type": hz, "connectivity_note": site["connectivity_note"],
+               "site_basis": site["site_basis"], "site_source": site["site_source"],
+               "site_centre": list(centre), "site_snap_hexes": axial_distance(centre, anchor)}
+        segments.append(seg)
+    return segments, problems
+
+
+def _chain(tiles, centre, hz, used):
+    """Hexes of hazard `hz` connected to `centre` within SEGMENT_HALF_LENGTH steps."""
+    depth = {centre: 0}
+    queue = [centre]
+    while queue:
+        cur = queue.pop(0)
+        if depth[cur] == SEGMENT_HALF_LENGTH:
+            continue
+        for dq, dr in AXIAL_DIRS:
+            nb = (cur[0] + dq, cur[1] + dr)
+            if nb not in depth and nb not in used and tiles.get(nb) == hz:
+                depth[nb] = depth[cur] + 1
+                queue.append(nb)
+    return set(depth)
+
+
+def habitat_tiles():
+    """Tile ids with a biome (habitat), from game/data/tiles.json."""
+    reg = json.loads((REPO / "game" / "data" / "tiles.json").read_text())
+    return {t["id"] for t in reg["tiles"] if t.get("biome")}
+
+
+def write_segments(sub_id, segments, path=None):
+    """Replace sub-area `sub_id`'s records in segments.json, keeping the others."""
+    path = path or (REPO / "game" / "data" / "segments.json")
+    doc = json.loads(path.read_text())
+    kept = [s for s in doc["segments"] if int(s["sub_area_id"]) != sub_id]
+    doc["segments"] = segments + kept
+    lines = ["{", f'  "data_version": {doc["data_version"]},', '  "segments": [']
+    recs = []
+    for s in doc["segments"]:
+        body = ",\n".join(f'      "{k}": {json.dumps(v)}' for k, v in s.items())
+        recs.append("    {\n" + body + "\n    }")
+    lines.append(",\n".join(recs))
+    lines += ["  ]", "}"]
+    path.write_text("\n".join(lines) + "\n")
+
+
+def load_override(sub_id):
+    path = OVERRIDES_DIR / f"sub_area_{sub_id}.json"
+    return json.loads(path.read_text()) if path.exists() else None
 
 
 def write_json(path, doc):
@@ -434,12 +671,13 @@ def write_json(path, doc):
     path.write_text("\n".join(lines) + "\n")
 
 
-def render_preview(doc, path, px_per_km=12):
+def render_preview(doc, path, px_per_km=12, segments=(), marks=()):
     from PIL import Image, ImageDraw
     size = px_per_km / math.sqrt(3)
-    shift = (GRID_ROWS - 1) // 2
-    width = int(px_per_km * (GRID_COLS + 1))
-    height = int(px_per_km * ROW_STEP * (GRID_ROWS + 1) + px_per_km)
+    cols, rows = doc["window"]["cols"], doc["window"]["rows"]
+    shift = (rows - 1) // 2
+    width = int(px_per_km * (cols + 1))
+    height = int(px_per_km * ROW_STEP * (rows + 1) + px_per_km)
     img = Image.new("RGB", (width, height), (20, 20, 24))
     d = ImageDraw.Draw(img)
     emax = max(c["elevation"] for c in doc["cells"]) or 1
@@ -452,6 +690,21 @@ def render_preview(doc, path, px_per_km=12):
         base = PREVIEW_COLORS[c["tile"]]
         shade = 0.72 + 0.4 * c["elevation"] / emax          # lighter = higher
         d.polygon(pts, fill=tuple(min(255, int(v * shade)) for v in base))
+
+    def centre(q, r):
+        return (px_per_km * (q - shift + r / 2.0) + px_per_km, px_per_km * ROW_STEP * r + px_per_km)
+
+    for seg in segments:                       # segments: white outline, centre dot
+        for q, r in seg["tiles"]:
+            cx, cy = centre(q, r)
+            d.ellipse([cx - size * 0.8, cy - size * 0.8, cx + size * 0.8, cy + size * 0.8],
+                      outline=(255, 255, 255), width=2)
+        cx, cy = centre(*seg["site_centre"])
+        d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill=(255, 255, 255))
+    for q, r in marks:                         # reference points: small black cross
+        cx, cy = centre(q, r)
+        d.line([cx - 4, cy, cx + 4, cy], fill=(0, 0, 0), width=2)
+        d.line([cx, cy - 4, cx, cy + 4], fill=(0, 0, 0), width=2)
     img.save(path, optimize=True)
 
 
@@ -462,12 +715,17 @@ def main():
                     default=REPO / "docs" / "plan" / "sprint" / "shots" / "C49")
     ap.add_argument("--stats", action="store_true", help="print tile counts per window")
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--report", type=Path,
+                    help="write reference-check and segment results as JSON here")
     args = ap.parse_args()
     args.preview_dir.mkdir(parents=True, exist_ok=True)
+    failed = False
+    report = {}
     for sub_id, (lat, lon, note) in sorted(WINDOWS.items()):
         if args.only and sub_id != args.only:
             continue
-        doc, _ = build_window(sub_id, lat, lon, note)
+        override = load_override(sub_id)
+        doc, win = build_window(sub_id, lat, lon, note, override)
         counts = {}
         for c in doc["cells"]:
             counts[c["tile"]] = counts.get(c["tile"], 0) + 1
@@ -476,9 +734,40 @@ def main():
               f"(base {doc['elevation_base_m']} m)", file=sys.stderr)
         if args.stats:
             print("   ", dict(sorted(counts.items(), key=lambda kv: -kv[1])), file=sys.stderr)
+        segments, marks = [], []
+        if override:
+            tiles = tile_map(doc)
+            refs = [dict(r, anchor=anchor_of(win, r["lat"], r["lon"]))
+                    for r in override.get("reference_points", [])]
+            checks = check_references(tiles, refs, override.get("reference_tolerance_hexes", 2))
+            for chk in checks:
+                flag = "ok  " if chk["ok"] else "FAIL"
+                print(f"    {flag} {chk['tile']:8} {chk['label']}: nearest {chk['nearest_hexes']} hexes",
+                      file=sys.stderr)
+                failed |= not chk["ok"]
+            sites = [dict(st, sub_area_id=sub_id, anchor=anchor_of(win, st["lat"], st["lon"]))
+                     for st in override.get("crossing_sites", [])]
+            sites = [{k: v for k, v in st.items() if k not in ("lat", "lon")} for st in sites]
+            for st in sites:
+                st.pop("search_radius", None) if st.get("search_radius") is None else None
+            segments, problems = derive_segments(tiles, sites, habitat_tiles())
+            for prob in problems:
+                print(f"    FAIL segment {prob}", file=sys.stderr)
+            failed |= bool(problems)
+            for seg in segments:
+                print(f"    segment {seg['id']}: {len(seg['tiles'])} tiles, centre {seg['site_centre']}"
+                      f" (snapped {seg['site_snap_hexes']} hexes, {seg['site_basis']})", file=sys.stderr)
+            marks = [tuple(r["anchor"]) for r in refs if r["anchor"] is not None]
+            report[sub_id] = {"references": checks, "segments": segments, "problems": problems}
+            if not args.no_write and not problems:
+                write_segments(sub_id, segments)
         if not args.no_write:
             write_json(WORLD_DIR / f"sub_area_{sub_id}.json", doc)
-        render_preview(doc, args.preview_dir / f"sub_area_{sub_id}.png")
+        render_preview(doc, args.preview_dir / f"sub_area_{sub_id}.png", segments=segments, marks=marks)
+    if args.report:
+        args.report.write_text(json.dumps(report, indent=2) + "\n")
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

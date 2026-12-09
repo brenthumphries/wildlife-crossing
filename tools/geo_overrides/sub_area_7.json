@@ -1,0 +1,184 @@
+{
+  "about": "Bow Valley (sub-area 7) overrides read by tools/geo_build.py. See README.md here. Coordinates are WGS84 decimal degrees; reference points and town centres are approximate public positions (+/- 0.5 km), checked against the derived map within reference_tolerance_hexes.",
+  "window": {
+    "centre_lat": 51.2575,
+    "centre_lon": -115.76,
+    "cols": 72,
+    "rows": 56,
+    "centred_on": "Bow Valley, Lake Louise to Canmore"
+  },
+  "towns": [
+    {
+      "name": "Banff",
+      "lat": 51.1778,
+      "lon": -115.5697,
+      "radius_km": 1.8
+    },
+    {
+      "name": "Canmore",
+      "lat": 51.0894,
+      "lon": -115.355,
+      "radius_km": 2.5
+    },
+    {
+      "name": "Lake Louise",
+      "lat": 51.4256,
+      "lon": -116.1773,
+      "radius_km": 0.8
+    }
+  ],
+  "reference_tolerance_hexes": 2,
+  "reference_points": [
+    {
+      "label": "Highway 1 at the Banff (Mount Norquay) interchange",
+      "tile": "road",
+      "lat": 51.188,
+      "lon": -115.585
+    },
+    {
+      "label": "Highway 1 at Castle Junction",
+      "tile": "road",
+      "lat": 51.264,
+      "lon": -115.918
+    },
+    {
+      "label": "Highway 1 at Lake Louise",
+      "tile": "road",
+      "lat": 51.431,
+      "lon": -116.181
+    },
+    {
+      "label": "Highway 1 at Canmore",
+      "tile": "road",
+      "lat": 51.0985,
+      "lon": -115.364
+    },
+    {
+      "label": "Railway at Banff station",
+      "tile": "railway",
+      "lat": 51.1815,
+      "lon": -115.5775
+    },
+    {
+      "label": "Railway at Lake Louise station",
+      "tile": "railway",
+      "lat": 51.4257,
+      "lon": -116.178
+    },
+    {
+      "label": "Railway at Canmore",
+      "tile": "railway",
+      "lat": 51.0905,
+      "lon": -115.358,
+      "tolerance_hexes": 3,
+      "tolerance_reason": "Natural Earth 1:10m draws the line about 3 km from the tracks through Canmore"
+    },
+    {
+      "label": "Bow River at Bow Falls, Banff",
+      "tile": "river",
+      "lat": 51.1717,
+      "lon": -115.56,
+      "tolerance_hexes": 3,
+      "tolerance_reason": "Natural Earth 1:10m generalises the Bow through Banff about 2-3 km north of the falls"
+    },
+    {
+      "label": "Bow River at Castle Junction",
+      "tile": "river",
+      "lat": 51.266,
+      "lon": -115.919
+    },
+    {
+      "label": "Bow River at Lake Louise",
+      "tile": "river",
+      "lat": 51.4265,
+      "lon": -116.179
+    },
+    {
+      "label": "Bow River at Canmore",
+      "tile": "river",
+      "lat": 51.087,
+      "lon": -115.349
+    },
+    {
+      "label": "Banff",
+      "tile": "urban",
+      "lat": 51.1778,
+      "lon": -115.5697
+    },
+    {
+      "label": "Canmore",
+      "tile": "urban",
+      "lat": 51.0894,
+      "lon": -115.355
+    },
+    {
+      "label": "Lake Louise",
+      "tile": "urban",
+      "lat": 51.4256,
+      "lon": -116.1773
+    }
+  ],
+  "crossing_sites": [
+    {
+      "id": "s7_trans_canada_bow_a",
+      "label": "Trans-Canada Hwy, west of the Sunshine turnoff",
+      "hazard_type": "road",
+      "lat": 51.163,
+      "lon": -115.735,
+      "site_basis": "real",
+      "site_source": "Wolverine overpass, described as just west of the Sunshine turnoff (Rocky Mountain Outlook, rmoutlook.com/local-news/wily-wolverine-crosses-trans-canada-highway-1562181). Position approximate.",
+      "connectivity_note": "The valley-floor forest on either side of the highway is one range for grizzly and wolf; a span here joins it."
+    },
+    {
+      "id": "s7_trans_canada_redearth",
+      "label": "Trans-Canada Hwy at Redearth Creek",
+      "hazard_type": "road",
+      "lat": 51.205,
+      "lon": -115.82,
+      "site_basis": "real",
+      "site_source": "Redearth (Red Earth) wildlife overpass, Banff (National Geographic). Position inferred from the creek it is named for.",
+      "connectivity_note": "Links the Redearth Creek valley to the Bow Valley floor across the highway."
+    },
+    {
+      "id": "s7_trans_canada_castle_ll_a",
+      "label": "Trans-Canada Hwy, Castle Junction to Lake Louise, east",
+      "hazard_type": "road",
+      "lat": 51.32,
+      "lon": -116.006,
+      "site_basis": "inferred",
+      "site_source": "Two 60 m overpasses were built on the Castle Junction to Moraine Creek twinning (McElhanney project page; Parks Canada counts six overpasses in Banff). Exact position not published in sources read; placed one third of the way along.",
+      "connectivity_note": "Joins the forest of the upper Bow Valley's two slopes, the main travel route for wolves between Castle and Lake Louise."
+    },
+    {
+      "id": "s7_trans_canada_castle_ll_b",
+      "label": "Trans-Canada Hwy, Castle Junction to Lake Louise, west",
+      "hazard_type": "road",
+      "lat": 51.375,
+      "lon": -116.094,
+      "site_basis": "inferred",
+      "site_source": "As for castle_ll_a: second of the two Castle Junction to Moraine Creek overpasses; placed two thirds of the way along.",
+      "connectivity_note": "Joins the forest on either side of the highway below Lake Louise."
+    },
+    {
+      "id": "s7_hwy93s_vermilion",
+      "label": "Highway 93 South, below Vermilion Pass",
+      "hazard_type": "road",
+      "lat": 51.235,
+      "lon": -116.01,
+      "site_basis": "inferred",
+      "site_source": "Parks Canada's Highway 93 South wildlife crossings project (parks.canada.ca/pn-np/bc/kootenay/info/passage-93s-crossing) works this highway; this site on the Banff side of the pass is inferred.",
+      "connectivity_note": "Reconnects the forest either side of Highway 93 South between the Bow Valley and the pass."
+    },
+    {
+      "id": "s7_trans_canada_canmore",
+      "label": "Trans-Canada Hwy between the park gate and Canmore",
+      "hazard_type": "road",
+      "lat": 51.11,
+      "lon": -115.395,
+      "search_radius": 8,
+      "site_basis": "inferred",
+      "site_source": "The highway outside the park is the Bow Valley's least mitigated stretch (Y2Y, Safer Bow Valley: y2y.net/work/hot-projects/safer-bow-valley/). Site inferred.",
+      "connectivity_note": "Lets animals move along the valley around Canmore instead of through it."
+    }
+  ]
+}
