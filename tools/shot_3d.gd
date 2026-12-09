@@ -9,6 +9,7 @@ extends SceneTree
 const MAIN_SCENE := "res://scenes/Main.tscn"
 const SETTLE_FRAMES := 20
 const MAX_WIDTH := 1600
+const MEASURE_FRAMES := 300
 const WINDOW_SIZE := Vector2i(1600, 900)
 
 var _out_dir := "docs/plan/sprint/shots/C53"
@@ -54,6 +55,18 @@ func _run() -> void:
 	var centre := root.get_visible_rect().size * 0.5
 	print("C53 shot: tile under screen centre %s, pivot tile %s" % [
 			view.screen_to_tile(centre), WorldView3D.coord_at_ground(rig.pivot)])
+	# Frame time with the clock running and vsync off, at the default framing.
+	rig.set_distance(WorldView3D.distance_for_tile_px(Main.CAMERA_TILE_PX,
+			root.get_visible_rect().size.y, c.CAMERA_FOV_DEG))
+	rig.set_pitch(c.CAMERA_PITCH_DEFAULT_DEG)
+	main.sim.time.set_speed(1.0)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await _frames(SETTLE_FRAMES)
+	var start := Time.get_ticks_usec()
+	await _frames(MEASURE_FRAMES)
+	var ms := float(Time.get_ticks_usec() - start) / 1000.0 / MEASURE_FRAMES
+	print("C53 frame time: %.2f ms mean over %d frames (%d tiles, %d agents)" % [
+			ms, MEASURE_FRAMES, main.sim.world.all_coords().size(), main.sim.agents.size()])
 	quit(0)
 
 func _shot(shot_name: String) -> void:
