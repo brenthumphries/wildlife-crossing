@@ -133,3 +133,13 @@ Two alternatives were considered and rejected:
 - If the timestamp objection ever outweighs the cost, the rejected merge-time
   alternative above is the migration path, and it does not invalidate commits
   already signed under this ADR.
+
+## Amendment, 2026-12-08: the v0.3.0 sprint
+
+During the v0.3.0 sprint, commits on `release/v0.3.0` and its `sprint/*`
+branches carry the configured sign-off (`Signed-off-by` for the configured
+identity) without per-commit human review. The product owner's review and merge
+of the release-candidate pull request into `main` is the attestation for them.
+This exception is limited to those branches and ends when that pull request
+merges; it does not change the rule for any other branch. Commits are still
+signed off, so `tools/check_dco.py` is unaffected.
