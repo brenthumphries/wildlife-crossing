@@ -388,6 +388,18 @@ func _autosave() -> void:
 	else:
 		_log("Autosave failed — " + error)
 
+## Save to the lifecycle slot when the OS pauses, unfocuses or closes the app.
+## Synchronous on purpose: the process may be suspended or killed right after.
+func _notification(what: int) -> void:
+	if SaveManager.is_lifecycle_notification(what) and sim != null:
+		_lifecycle_save()
+
+## Write the lifecycle slot; quiet on success, logged on failure.
+func _lifecycle_save() -> void:
+	var error := _save_to(SaveManager.lifecycle_path())
+	if not error.is_empty() and error != "no_game_state":
+		_log("Lifecycle save failed — " + error)
+
 ## Fold the simulation into GameState and write it to `path`. Returns SaveManager's
 ## error string ("" on success), or "no_game_state" when there is no GameState.
 func _save_to(path: String) -> String:
