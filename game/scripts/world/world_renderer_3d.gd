@@ -36,8 +36,18 @@ const BASE_MARGIN := 2.0
 const AMBIENT_ENERGY := 0.4
 ## Where the Blender-built tile and crossing models live (art-direction §11).
 const MODEL_DIR := "res://assets/models/"
-## Tile ids that have a `tile_<id>.glb`, and the crossing model for forest overpass tiles.
-const TILE_MODEL_IDS: Array[String] = ["forest", "grassland", "alpine"]
+## How many seeded variants each tile id has: `tile_<id>.glb`, then `tile_<id>_v2.glb`.
+## Every id in tiles.json has a model; a missing file falls back to the prism. The
+## crossing model below is for forest tiles under a completed overpass.
+const TILE_VARIANTS := {
+	"forest": 2, "forest_edge": 2, "old_growth": 2, "grassland": 2, "sagebrush": 2,
+	"alpine": 2, "alpine_meadow": 2, "subalpine": 2, "alpine_grassland": 2,
+	"boreal": 2, "wetland": 2, "cliff": 2,
+	"road": 1, "river": 1, "lake": 1, "fence": 1, "railway": 1, "urban": 1, "overpass": 1,
+}
+## Hash multipliers that spread a coordinate over the variants without a visible pattern.
+const VARIANT_HASH_Q := 73856093
+const VARIANT_HASH_R := 19349663
 const OVERPASS_FOREST_MODEL := "crossing_overpass_forest"
 const OVERPASS_TYPE := "overpass"
 ## Under a model the prism still draws, as earth, to close any gap to a lower
@@ -184,18 +194,30 @@ func _apply_model_instances(by_model: Dictionary) -> void:
 		for k in list.size():
 			node.multimesh.set_instance_transform(k, list[k])
 
-## The model that draws tile `c`, or "" for the plain prism. A tile in a special
-## state (impassable, frozen, flooded, hazardous) keeps its state colour, so it
-## gets no model; a covered forest tile under an overpass gets the overpass.
+## The model that draws tile `c`, or "" for the plain prism. A frozen or flooded
+## tile keeps its state colour (the season is the news there); a covered forest
+## tile under an overpass gets the overpass, any other covered tile stays gold.
+## Roads, rivers, lakes, fences and urban tiles have models of their own now, so
+## being impassable or hazardous no longer forces a prism.
 static func model_name(world: WorldData, covered: Dictionary, c: Vector2i) -> String:
-	if world.is_impassable(c) or world.is_frozen(c) or world.is_flooded(c) or world.is_hazardous(c):
+	if world.is_frozen(c) or world.is_flooded(c):
 		return ""
 	if covered.has(c):
 		if covered[c] == OVERPASS_TYPE and world.biome_at(c) == "forest":
 			return OVERPASS_FOREST_MODEL
 		return ""
 	var id := String(world.tile_at(c))
-	return "tile_" + id if id in TILE_MODEL_IDS else ""
+	if not TILE_VARIANTS.has(id):
+		return ""
+	var v := variant_index(c, int(TILE_VARIANTS[id]))
+	return "tile_" + id + ("_v%d" % (v + 1) if v > 0 else "")
+
+## Which of `count` variants cell `c` draws: a fixed hash of the coordinate, so a
+## cell never changes look between rebuilds and neighbours rarely match.
+static func variant_index(c: Vector2i, count: int) -> int:
+	if count <= 1:
+		return 0
+	return (((c.x * VARIANT_HASH_Q) ^ (c.y * VARIANT_HASH_R)) >> 4 & 0x7fffffff) % count
 
 ## The first mesh in `MODEL_DIR/<name>.glb`, loaded once; null if the file
 ## isn't there (a clone that hasn't been imported) so the prism stays.

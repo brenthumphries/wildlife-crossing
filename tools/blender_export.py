@@ -29,10 +29,13 @@ def find_blender(explicit):
 
 
 def generate(blender, out_dir, only):
-    cmd = [blender, "-b", "--factory-startup", "-P", SCRIPT, "--", "--out", out_dir]
+    cmd = [blender, "-b", "--factory-startup", "--python-exit-code", "1", "-P", SCRIPT, "--", "--out", out_dir]
     for name in only:
         cmd += ["--only", name]
-    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    if run.returncode != 0:
+        sys.exit("Blender failed:\n" + "\n".join((run.stdout + run.stderr).splitlines()[-12:]))
+    return run.stdout
 
 
 def main(argv=None):
