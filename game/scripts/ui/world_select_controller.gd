@@ -75,9 +75,12 @@ const COLOR_TOOLTIP_BG := Color(0.05, 0.07, 0.06, 0.95)
 const TOOLTIP_OFFSET := Vector2(16.0, 20.0)       # cursor → tooltip top-left
 const TOOLTIP_PADDING := Vector2(8.0, 4.0)
 const COLOR_TOOLTIP_BACKING := Color(0.05, 0.07, 0.06, 0.85)
-## On touch the tooltips sit above and left of the finger, which would cover a
-## tooltip drawn at the mouse offsets (C45).
-const TOUCH_TOOLTIP_OFFSET := Vector2(-40.0, -88.0)
+## On touch a tooltip sits wholly above the finger, which would cover one drawn
+## at the mouse offsets: its bottom edge this far above the touch point, and
+## below the finger by the same gap when there is no room above (C45).
+const TOUCH_TOOLTIP_CLEARANCE := 48.0
+## How far left of the finger a touch tooltip starts, so it centres roughly on it.
+const TOUCH_TOOLTIP_LEFT := 40.0
 
 var mode := Mode.INACTIVE
 var zoom := ZOOM_MIN
@@ -444,6 +447,15 @@ func zoom_by_factor(factor: float) -> void:
 	end_touch_inspect()
 	_apply_magnify(factor)
 
+## Top-left of a `box`-sized tooltip for a finger at `finger`: wholly above it
+## with TOUCH_TOOLTIP_CLEARANCE to spare, or below it by the same gap when that
+## would leave the top of the screen. Callers still clamp it to the screen.
+static func touch_tooltip_position(finger: Vector2, box: Vector2) -> Vector2:
+	var y := finger.y - TOUCH_TOOLTIP_CLEARANCE - box.y
+	if y < 0.0:
+		y = finger.y + TOUCH_TOOLTIP_CLEARANCE
+	return Vector2(finger.x - TOUCH_TOOLTIP_LEFT, y)
+
 ## True while the facts on screen were put up by a finger.
 func is_touch_inspect() -> bool:
 	return _touch_inspect
@@ -475,7 +487,9 @@ func tooltip_rect(text_size: Vector2) -> Rect2:
 	if hover_label.is_empty():
 		return Rect2()
 	var box := text_size + TOOLTIP_PADDING * 2.0
-	var pos := _hover_screen_position + (TOUCH_TOOLTIP_OFFSET if _touch_inspect else TOOLTIP_OFFSET)
+	var pos := _hover_screen_position + TOOLTIP_OFFSET
+	if _touch_inspect:
+		pos = touch_tooltip_position(_hover_screen_position, box)
 	pos.x = clampf(pos.x, 0.0, maxf(0.0, size.x - box.x))
 	pos.y = clampf(pos.y, 0.0, maxf(0.0, size.y - box.y))
 	return Rect2(pos, box)
@@ -780,7 +794,9 @@ func _draw_tooltip(font: Font, sub_area_id: int) -> void:
 	var text_size := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT,
 			text_width, font_size)
 	var panel := Vector2(text_width, text_size.y) + Vector2.ONE * TOOLTIP_PAD * 2.0
-	var pos := _hover_position + (TOUCH_TOOLTIP_OFFSET if _touch_inspect else TOOLTIP_CURSOR_OFFSET)
+	var pos := _hover_position + TOOLTIP_CURSOR_OFFSET
+	if _touch_inspect:
+		pos = touch_tooltip_position(_hover_position, panel)
 	var bounds := size if size != Vector2.ZERO else Vector2(1280.0, FALLBACK_HEIGHT)
 	pos = pos.clamp(Vector2.ZERO, (bounds - panel).max(Vector2.ZERO))
 	draw_rect(Rect2(pos, panel), COLOR_TOOLTIP_BG)

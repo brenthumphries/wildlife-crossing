@@ -1076,10 +1076,18 @@ func test_the_long_press_label_sits_above_the_finger_and_on_screen() -> void:
 	var text := Vector2(100.0, 20.0)
 	_c.inspect_at(Vector2(60.0, 200.0))
 	var rect := _c.tooltip_rect(text)
-	assert_eq(rect.position, Vector2(60.0, 200.0) + WorldSelectController.TOUCH_TOOLTIP_OFFSET)
-	assert_lt(rect.end.y, 200.0, "not under the finger")
+	assert_almost_eq(rect.end.y, 200.0 - WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001,
+			"wholly above the finger, with room for the fingertip")
 	_c.inspect_at(Vector2(10.0, 10.0))
 	assert_true(Rect2(Vector2.ZERO, _c.size).encloses(_c.tooltip_rect(text)), "clamped")
+
+func test_a_touch_tooltip_flips_below_the_finger_near_the_top() -> void:
+	var box := Vector2(200.0, 96.0)
+	var above := WorldSelectController.touch_tooltip_position(Vector2(300.0, 400.0), box)
+	assert_almost_eq(above.y + box.y, 400.0 - WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001)
+	var below := WorldSelectController.touch_tooltip_position(Vector2(300.0, 60.0), box)
+	assert_almost_eq(below.y, 60.0 + WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001,
+			"no room above: below the finger, never on it")
 
 func test_a_tap_in_segment_mode_picks_the_road_and_drops_the_label() -> void:
 	_enter_segment_mode_with_picker()
