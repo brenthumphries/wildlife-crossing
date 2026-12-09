@@ -102,6 +102,11 @@ and what turns a mouse position into a tile changes.
   a tile reads on screen, taken at the camera's focus point, so the PRD's
   continuous zoom and hysteresis survive. Their values are re-tuned, since a
   perspective view has no single tile size.
+  *Values (C56, 2026-12-09):* 2D keeps 16 / 12 px. 3D uses **20 / 15 px at
+  the focus** (`SEGMENT_ZOOM_3D_*_PX`), chosen so that at the default 55° tilt
+  the farthest tile in view reads at the 2D values (15.8 and 11.9 px measured
+  at 1600×900) when the switch trips. Each view reports its own pair through
+  the seam (`WorldView.segment_zoom_activate_px` / `_deactivate_px`).
 - **Elevation is added as view data.** World files gain an optional
   per-cell `elevation`, defaulting to 0, with a `data_version` bump on the
   world files and no `save_version` change, because static data is never
