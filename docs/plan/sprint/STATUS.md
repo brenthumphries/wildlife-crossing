@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T00:16-06:00. 6 done, 21 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T00:33-06:00. 6 done, 1 in progress, 20 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -17,7 +17,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T00:16-06:00. 6 done, 21 ope
 | C52 Introduce the world-view seam in 2D (ADR 0023 step 4) | 3d | 1 | done | #155 |  |
 | C49 Derive every sub-area's hex map and elevation from the real data | map | 1 | done | #156 |  |
 | C53 Build the 3D renderer, orbit camera and ray picking behind a launch flag | 3d | 1 | done | #157 |  |
-| C45 Add the touch input layer: tap, long-press, drag and pinch, with a path for every hover fact | mobile | 1 | open |  |  |
+| C45 Add the touch input layer: tap, long-press, drag and pinch, with a path for every hover fact | mobile | 1 | in progress |  |  |
 | C54 Raise the 3D terrain by elevation: skirts, picking on slopes, framing | 3d | 1 | open |  |  |
 | C51 Re-fit Bow Valley's gameplay to its real geography | map | 1 | open |  |  |
 | C57 Blender pilot: asset rules, export pipeline, three terrain tiles and the forest overpass | art | 2 | open |  |  |
