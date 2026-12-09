@@ -1,0 +1,15 @@
+#!/bin/sh
+# During an unattended sprint (SPRINT_RUN=1, set by tools/sprint_window.sh),
+# refuse any push to main and any tag push. Outside a sprint this hook does
+# nothing, so everyday pushes are unchanged. Enabled by
+# `git config core.hooksPath .githooks`, like prepare-commit-msg.
+[ "${SPRINT_RUN:-}" = "1" ] || exit 0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main)
+      echo "pre-push: sprint sessions never push to main" >&2; exit 1 ;;
+    refs/tags/*)
+      echo "pre-push: sprint sessions never push tags" >&2; exit 1 ;;
+  esac
+done
+exit 0

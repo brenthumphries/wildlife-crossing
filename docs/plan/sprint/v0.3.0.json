@@ -1,0 +1,589 @@
+{
+  "schema": 1,
+  "sprint": "v0.3.0",
+  "release_branch": "release/v0.3.0",
+  "repo": "brenthumphries/wildlife-crossing",
+  "calendar": {
+    "days": 9,
+    "decision_day": 7,
+    "freeze_day": 8,
+    "cut_day": 9,
+    "note": "Day 1 is the date passed to tools/sprint.py init. From the freeze day only release-phase items run; unfinished build items are cut."
+  },
+  "max_attempts": 4,
+  "items": [
+    {
+      "id": "D11",
+      "title": "Record the v0.3.0 decisions: accept ADR 0023, add ADRs for mobile and the real-geography map",
+      "track": "docs",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "S",
+      "phase": "build",
+      "depends_on": [],
+      "needs": [],
+      "prompt": "docs/plan/sprint/prompts/D11.md",
+      "acceptance": [
+        "ADR 0023 status accepted, with a dated amendment recording the product owner's 2026-12-08 answers",
+        "ADR 0024 (mobile via Godot export) and ADR 0025 (real-geography map and its data licences) exist",
+        "The sign-off exception for release/v0.3.0 is recorded"
+      ]
+    },
+    {
+      "id": "C44",
+      "title": "Add iOS and Android export presets and a local mobile build script",
+      "track": "mobile",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "D11"
+      ],
+      "needs": [
+        "godot",
+        "xcode",
+        "android"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C44.md",
+      "acceptance": [
+        "export_presets.cfg has Android and iOS presets with exclude_filter=\"addons/gut/*,tests/*\"",
+        "tools/build_mobile.sh builds a debug APK and an iOS Simulator app",
+        "Both boot to the title screen on an emulator and a simulator, with screenshots in the brief"
+      ]
+    },
+    {
+      "id": "C48",
+      "title": "Fetch the real-geography sources for the Y2Y corridor and record their licences",
+      "track": "map",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "D11"
+      ],
+      "needs": [
+        "network",
+        "geo"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C48.md",
+      "acceptance": [
+        "tools/geo_fetch.py downloads elevation, land cover, hydrography and roads for the corridor bounding box into a cache outside the repo",
+        "Each source's licence was read from upstream and has a THIRD-PARTY-NOTICES.md entry",
+        "No ODbL / OpenStreetMap data is used"
+      ]
+    },
+    {
+      "id": "C52",
+      "title": "Introduce the world-view seam in 2D (ADR 0023 step 4)",
+      "track": "3d",
+      "tier": 1,
+      "model": "opus",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "D11"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C52.md",
+      "acceptance": [
+        "One WorldView interface owns tile-to-world, screen-to-tile and sub-area framing",
+        "Main, ConnectivityOverlay, build mode, segment picker and WorldSelectController call only the seam",
+        "The full GUT suite is green with the same script count plus new seam tests"
+      ]
+    },
+    {
+      "id": "C49",
+      "title": "Derive every sub-area's hex map and elevation from the real data",
+      "track": "map",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C48"
+      ],
+      "needs": [
+        "geo"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C49.md",
+      "acceptance": [
+        "tools/geo_build.py writes data/world/sub_area_N.json for all 12 sub-areas with real tile classes and a per-cell elevation",
+        "data_version is bumped and data_validation_test passes",
+        "A preview PNG of each sub-area is attached to the brief"
+      ]
+    },
+    {
+      "id": "C53",
+      "title": "Build the 3D renderer, orbit camera and ray picking behind a launch flag",
+      "track": "3d",
+      "tier": 1,
+      "model": "opus",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C52"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C53.md",
+      "acceptance": [
+        "--renderer=3d draws the loaded sub-area as MultiMesh hex prisms coloured by tile_color",
+        "The orbit camera pans, zooms, rotates and tilts within named limits, by mouse and by touch gestures",
+        "Picking resolves the tile under a screen point through the seam, with pure-function tests",
+        "2D stays the default and the existing suite is green"
+      ]
+    },
+    {
+      "id": "C45",
+      "title": "Add the touch input layer: tap, long-press, drag and pinch, with a path for every hover fact",
+      "track": "mobile",
+      "tier": 1,
+      "model": "opus",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C52"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C45.md",
+      "acceptance": [
+        "Touch gestures map onto the existing input actions through one input router",
+        "Every fact shown on hover today can also be reached by tap or long-press",
+        "Works in both renderers through the seam; GUT tests cover the gesture classification"
+      ]
+    },
+    {
+      "id": "C54",
+      "title": "Raise the 3D terrain by elevation: skirts, picking on slopes, framing",
+      "track": "3d",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C49",
+        "C53"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C54.md",
+      "acceptance": [
+        "World files' elevation drives prism height using ADR 0023's elevation step and skirt",
+        "Picking stays correct on raised tiles at shallow tilt, with tests",
+        "The simulation does not read elevation"
+      ]
+    },
+    {
+      "id": "C51",
+      "title": "Re-fit Bow Valley's gameplay to its real geography",
+      "track": "map",
+      "tier": 1,
+      "model": "opus",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C49"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C51.md",
+      "acceptance": [
+        "Highway 1, the railway, the Bow River and the towns sit where they really are",
+        "segments.json, hotspots and species seeding are valid against the new map",
+        "The simulation and economy tests pass; any balance constant changed is listed with its reason"
+      ]
+    },
+    {
+      "id": "C57",
+      "title": "Blender pilot: asset rules, export pipeline, three terrain tiles and the forest overpass",
+      "track": "art",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C53"
+      ],
+      "needs": [
+        "blender",
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C57.md",
+      "acceptance": [
+        "obsidian-vault/design/art-direction.md gains a 3D asset section: palette, poly and texture budgets, naming, origin and scale",
+        "tools/blender_export.py (or a Blender script in game/assets/source/) regenerates the assets from source",
+        "Three tiles and the forest overpass load in the 3D renderer at ADR 0023 geometry, with screenshots"
+      ]
+    },
+    {
+      "id": "C46",
+      "title": "Fit the HUD and panels to phone screens: safe areas, landscape lock, 44 pt targets, on-screen shortcuts",
+      "track": "mobile",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C45",
+        "C44"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C46.md",
+      "acceptance": [
+        "On a phone-sized viewport nothing overflows and every control is at least 44 pt",
+        "Panels become bottom sheets below a width breakpoint; safe-area insets respected",
+        "Every keyboard shortcut has an on-screen control"
+      ]
+    },
+    {
+      "id": "C47",
+      "title": "Save on app pause and background, and resume exactly",
+      "track": "mobile",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "S",
+      "phase": "build",
+      "depends_on": [
+        "C44"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C47.md",
+      "acceptance": [
+        "NOTIFICATION_APPLICATION_PAUSED and focus-out trigger an autosave to a lifecycle slot",
+        "Resume restores the same state; a GUT test covers the save path"
+      ]
+    },
+    {
+      "id": "C55",
+      "title": "Port the connectivity overlay, build preview, segment hover and hotspot rings to 3D",
+      "track": "3d",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C54",
+        "C45"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C55.md",
+      "acceptance": [
+        "Each of the four draws correctly in 3D at every allowed tilt",
+        "Orange-to-teal overlay stays legible under lighting",
+        "Tests for each port"
+      ]
+    },
+    {
+      "id": "C56",
+      "title": "Port world select and segment zoom to 3D with re-tuned thresholds",
+      "track": "3d",
+      "tier": 2,
+      "model": "opus",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C55"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C56.md",
+      "acceptance": [
+        "Segment mode thresholds measure on-screen tile size at the camera focus, with hysteresis",
+        "world_select_controller tests rewritten for the seam and green"
+      ]
+    },
+    {
+      "id": "C58",
+      "title": "Model the full terrain set: all 18 tile types",
+      "track": "art",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C57"
+      ],
+      "needs": [
+        "blender",
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C58.md",
+      "acceptance": [
+        "Every tile id in data/tiles.json has a 3D asset generated by script",
+        "The 3D renderer uses them in place of prisms, with prisms as fallback",
+        "A contact sheet render is in the brief"
+      ]
+    },
+    {
+      "id": "C59",
+      "title": "Model the crossings, roads, railway, fences and props",
+      "track": "art",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C58"
+      ],
+      "needs": [
+        "blender",
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C59.md",
+      "acceptance": [
+        "Every crossing type and biome variant in infrastructure.json has a model",
+        "A placed crossing renders as a structure spanning its tiles (ADR 0016)"
+      ]
+    },
+    {
+      "id": "C50",
+      "title": "Build the corridor-scale world map from real terrain",
+      "track": "map",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C49",
+        "C56"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C50.md",
+      "acceptance": [
+        "World select shows the whole Yellowstone-to-Yukon corridor as real relief with the 12 sub-areas outlined",
+        "Locked sub-areas keep the desaturation treatment; only Bow Valley is playable"
+      ]
+    },
+    {
+      "id": "V21",
+      "title": "Verify on the iOS Simulator and an Android emulator: boot, play loop, frame time, memory",
+      "track": "mobile",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C46",
+        "C47",
+        "C53"
+      ],
+      "needs": [
+        "godot",
+        "xcode",
+        "android"
+      ],
+      "prompt": "docs/plan/sprint/prompts/V21.md",
+      "acceptance": [
+        "A scripted walk of the core loop runs on both, with screenshots",
+        "Frame time, memory, cold start and package size are recorded in docs/plan/sprint/mobile-metrics.md"
+      ]
+    },
+    {
+      "id": "C62",
+      "title": "Make the app icons and splash for all six platforms in Blender",
+      "track": "art",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "S",
+      "phase": "build",
+      "depends_on": [
+        "C57",
+        "C44"
+      ],
+      "needs": [
+        "blender",
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C62.md",
+      "acceptance": [
+        "iOS, Android, macOS, Windows and Linux icons at every required size, generated by script",
+        "Presets point at them"
+      ]
+    },
+    {
+      "id": "C60",
+      "title": "Make the eight species as low-poly models rendered to billboard sprite sheets",
+      "track": "art",
+      "tier": 3,
+      "model": "sonnet",
+      "size": "L",
+      "phase": "build",
+      "depends_on": [
+        "C57"
+      ],
+      "needs": [
+        "blender",
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C60.md",
+      "acceptance": [
+        "Each species has idle and walk sheets in at least four directions, rendered from a Blender source file",
+        "Agents in 3D use camera-facing billboards that read under rotation and tilt"
+      ]
+    },
+    {
+      "id": "C61",
+      "title": "Add lighting and the seasonal grade",
+      "track": "art",
+      "tier": 3,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C58"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C61.md",
+      "acceptance": [
+        "One directional sun and sky per season, driven by SeasonManager signals",
+        "Snow and autumn tint by shader, not per-tile assets (art-direction §8)",
+        "Frame time on the simulator is re-measured"
+      ]
+    },
+    {
+      "id": "V22",
+      "title": "Check the 3D view for parity with 2D and record the result",
+      "track": "3d",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C56"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/V22.md",
+      "acceptance": [
+        "Every 2D feature in the parity checklist is checked in 3D with a screenshot",
+        "docs/plan/sprint/3d-parity.md records pass or fail per feature"
+      ]
+    },
+    {
+      "id": "Q14",
+      "title": "Day-7 cut decision: what ships in v0.3.0 and whether 3D becomes the default",
+      "track": "release",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "S",
+      "phase": "decision",
+      "depends_on": [],
+      "needs": [],
+      "prompt": "docs/plan/sprint/prompts/Q14.md",
+      "acceptance": [
+        "docs/plan/sprint/cut.md lists every item as shipped, partial or cut, with reasons",
+        "Decision 3d_default recorded with tools/sprint.py decide"
+      ],
+      "not_before_day": 7
+    },
+    {
+      "id": "C63",
+      "title": "Make 3D the default renderer and remove the 2D renderer",
+      "track": "3d",
+      "tier": 3,
+      "model": "opus",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "Q14",
+        "V22"
+      ],
+      "needs": [
+        "godot"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C63.md",
+      "acceptance": [
+        "3D is the default; the 2D renderer and its view-only tests are removed",
+        "Suite green; script count change explained"
+      ],
+      "requires_decision": {
+        "3d_default": "yes"
+      }
+    },
+    {
+      "id": "V23",
+      "title": "Release regression: full suite, six exports, desktop smoke boots, simulator and emulator runs",
+      "track": "release",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "release",
+      "depends_on": [
+        "Q14"
+      ],
+      "needs": [
+        "godot",
+        "xcode",
+        "android"
+      ],
+      "prompt": "docs/plan/sprint/prompts/V23.md",
+      "acceptance": [
+        "GUT green, tools tests green",
+        "Six exports build; desktop smoke boots pass; mobile builds boot",
+        "Results in docs/plan/sprint/regression.md"
+      ],
+      "not_before_day": 8
+    },
+    {
+      "id": "D12",
+      "title": "Write the v0.3.0 release notes and amend the docs ADR 0023 names",
+      "track": "release",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "release",
+      "depends_on": [
+        "Q14"
+      ],
+      "needs": [],
+      "prompt": "docs/plan/sprint/prompts/D12.md",
+      "acceptance": [
+        "docs/release-notes/v0.3.0.md, every claim tied to a pull request",
+        "Docs ADR 0023 lists are amended; root CLAUDE.md's 2D lines flagged for the product owner, not silently rewritten",
+        "THIRD-PARTY-NOTICES.md complete for every new source and asset"
+      ],
+      "not_before_day": 8
+    },
+    {
+      "id": "B10",
+      "title": "Open the release-candidate pull request into main and write the review brief",
+      "track": "release",
+      "tier": 1,
+      "model": "sonnet",
+      "size": "S",
+      "phase": "release",
+      "depends_on": [
+        "V23",
+        "D12"
+      ],
+      "needs": [],
+      "prompt": "docs/plan/sprint/prompts/B10.md",
+      "acceptance": [
+        "One pull request release/v0.3.0 → main, not merged",
+        "Its body is the review brief: what shipped, what was cut, what to walk, what to sign off"
+      ],
+      "not_before_day": 8
+    }
+  ]
+}

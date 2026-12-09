@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs the v0.3.0 sprint window every 30 minutes. Most runs exit at once
+  (a session is already going, or a usage limit has not reset).
+  Install: replace YOUR_HOME below, then
+    cp docs/plan/sprint/com.wildlifecrossing.sprint.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.wildlifecrossing.sprint.plist
+  Stop for good:
+    launchctl unload ~/Library/LaunchAgents/com.wildlifecrossing.sprint.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.wildlifecrossing.sprint</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>YOUR_HOME/wildlife-sprint/repo/tools/sprint_window.sh</string>
+  </array>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>YOUR_HOME/wildlife-sprint/logs/launchd.out</string>
+  <key>StandardErrorPath</key><string>YOUR_HOME/wildlife-sprint/logs/launchd.err</string>
+</dict>
+</plist>
