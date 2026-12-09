@@ -113,6 +113,10 @@ func set_fly(amount: float, focus: Vector2, snap: bool = false) -> void:
 		focus_cell = focus
 	_apply()
 
+## Whether the camera's focus is still easing toward its goal.
+func camera_moving() -> bool:
+	return map != null and not focus_cell.is_equal_approx(_focus_goal)
+
 func _process(delta: float) -> void:
 	if map == null or focus_cell.is_equal_approx(_focus_goal):
 		return
