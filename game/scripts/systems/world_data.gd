@@ -20,6 +20,7 @@ var sub_area_id: int = 0
 var origin: Vector2i = Vector2i.ZERO
 
 var _grid: Dictionary = {}    # Vector2i -> tile_id (String)
+var _elevation: Dictionary = {} # Vector2i -> int steps (view data; the simulation never reads it)
 var _tiles: Dictionary = {}   # tile_id -> record (from tiles.json)
 var _frozen: Dictionary = {}  # Vector2i -> true: a river tile that is ice this season
 var _flooded: Dictionary = {} # Vector2i -> true: a bank tile under spring flood
@@ -29,6 +30,7 @@ var _flooded: Dictionary = {} # Vector2i -> true: a bank tile under spring flood
 func load_from_dict(map_data: Dictionary, tile_registry: Dictionary) -> void:
 	_tiles = tile_registry
 	_grid.clear()
+	_elevation.clear()
 	sub_area_id = int(map_data.get("sub_area_id", 0))
 	var o: Array = map_data.get("origin", [0, 0])
 	origin = Vector2i(int(o[0]), int(o[1]))
@@ -39,7 +41,10 @@ func load_from_dict(map_data: Dictionary, tile_registry: Dictionary) -> void:
 			for r in range(int(rect[1]), int(rect[3]) + 1):
 				_grid[Vector2i(q, r)] = tile_id
 	for cell in map_data.get("cells", []):
-		_grid[Vector2i(int(cell["q"]), int(cell["r"]))] = String(cell["tile"])
+		var coord := Vector2i(int(cell["q"]), int(cell["r"]))
+		_grid[coord] = String(cell["tile"])
+		if cell.has("elevation"):
+			_elevation[coord] = int(cell["elevation"])
 	_frozen.clear()
 	_flooded.clear()
 
@@ -53,6 +58,11 @@ static func parse_file(path: String) -> Dictionary:
 
 func has_tile(c: Vector2i) -> bool:
 	return _grid.has(c)
+
+## Elevation of `c` in steps (ADR 0023), 0 when the map carries none. View data
+## for the 3D renderer; pathing, patches and mortality must not call this.
+func elevation_at(c: Vector2i) -> int:
+	return _elevation.get(c, 0)
 
 func tile_at(c: Vector2i) -> String:
 	return _grid.get(c, "")
