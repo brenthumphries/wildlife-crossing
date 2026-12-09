@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T08:16-06:00. 14 done, 13 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T08:45-06:00. 15 done, 12 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -21,7 +21,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T08:16-06:00. 14 done, 13 op
 | C54 Raise the 3D terrain by elevation: skirts, picking on slopes, framing | 3d | 1 | done | #159 |  |
 | C51 Re-fit Bow Valley's gameplay to its real geography | map | 1 | done | #160 |  |
 | C57 Blender pilot: asset rules, export pipeline, three terrain tiles and the forest overpass | art | 2 | done | #161 |  |
-| C46 Fit the HUD and panels to phone screens: safe areas, landscape lock, 44 pt targets, on-screen shortcuts | mobile | 1 | open |  |  |
+| C46 Fit the HUD and panels to phone screens: safe areas, landscape lock, 44 pt targets, on-screen shortcuts | mobile | 1 | done | #167 |  |
 | C47 Save on app pause and background, and resume exactly | mobile | 1 | done | #162 |  |
 | C55 Port the connectivity overlay, build preview, segment hover and hotspot rings to 3D | 3d | 2 | open |  |  |
 | C56 Port world select and segment zoom to 3D with re-tuned thresholds | 3d | 2 | open |  |  |
