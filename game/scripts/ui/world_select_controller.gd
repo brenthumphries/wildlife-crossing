@@ -870,7 +870,11 @@ func _draw_corridor_overlay(font: Font, alpha: float) -> void:
 	var font_size := TextScale.size(TextScale.SMALL)
 	var ids: Array = _sub_areas.keys()
 	ids.sort()
-	for id: int in ids:
+	var placed: Array[Rect2] = []
+	# Open and hovered sub-areas claim their label first, so a crowded stretch never hides them.
+	var order: Array = ids.filter(func(i: int) -> bool: return is_sub_area_unlocked(i) or i == _hovered_sub_area_id)
+	order.append_array(ids.filter(func(i: int) -> bool: return not order.has(i)))
+	for id: int in order:
 		var outline := _corridor_view.outline_on_screen(id)
 		if outline.size() < 3:
 			continue
@@ -886,10 +890,10 @@ func _draw_corridor_overlay(font: Font, alpha: float) -> void:
 			box = box.expand(p)
 		if maxf(box.size.x, box.size.y) < LABEL_MIN_OUTLINE_PX and not open:
 			continue
-		_draw_outline_label(font, font_size, id, box, open, alpha)
+		_draw_outline_label(font, font_size, id, open, alpha, placed)
 
-func _draw_outline_label(font: Font, font_size: int, id: int, box: Rect2, open: bool,
-		alpha: float) -> void:
+func _draw_outline_label(font: Font, font_size: int, id: int, open: bool, alpha: float,
+		placed: Array[Rect2]) -> void:
 	var label := String(_sub_areas[id].get("name", str(id)))
 	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 	var anchor := _corridor_view.cell_to_screen(_corridor.centre_of(id))
@@ -898,6 +902,10 @@ func _draw_outline_label(font: Font, font_size: int, id: int, box: Rect2, open: 
 	var pad := Vector2(5.0, 2.0)
 	var rect := Rect2(anchor - Vector2(text_size.x * 0.5, 0.0) - pad,
 			text_size + pad * 2.0)
+	for other: Rect2 in placed:
+		if other.intersects(rect):
+			return
+	placed.append(rect)
 	draw_rect(rect, _faded(COLOR_LABEL_SCRIM, alpha))
 	draw_string(font, rect.position + pad + Vector2(0.0, font.get_ascent(font_size)), label,
 			HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
