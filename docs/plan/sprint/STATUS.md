@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T13:55-06:00. 19 done, 8 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T14:09-06:00. 20 done, 7 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -30,7 +30,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T13:55-06:00. 19 done, 8 ope
 | C50 Build the corridor-scale world map from real terrain | map | 2 | done | #170 |  |
 | V21 Verify on the iOS Simulator and an Android emulator: boot, play loop, frame time, memory | mobile | 1 | done | #171 |  |
 | C62 Make the app icons and splash for all six platforms in Blender | art | 2 | done | #165 |  |
-| C60 Make the eight species as low-poly models rendered to billboard sprite sheets | art | 3 | open |  |  |
+| C60 Make the eight species as low-poly models rendered to billboard sprite sheets | art | 3 | done | #172 |  |
 | C61 Add lighting and the seasonal grade | art | 3 | open |  |  |
 | V22 Check the 3D view for parity with 2D and record the result | 3d | 2 | open |  |  |
 | Q14 Day-7 cut decision: what ships in v0.3.0 and whether 3D becomes the default | release | 1 | open |  |  |
