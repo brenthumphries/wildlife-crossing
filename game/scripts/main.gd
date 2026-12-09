@@ -231,7 +231,7 @@ func _build_3d_view() -> void:
 	_rig = CameraRig3D.new()
 	_rig.name = "CameraRig3D"
 	add_child(_rig)
-	_view = WorldView3D.new(_rig)
+	_view = WorldView3D.new(_rig, _renderer_3d.terrain)
 	(_view as WorldView3D).bound_to(sim.world.all_coords())
 	# The connectivity overlay still draws on the 2D projection, so in 3D it is
 	# kept (its signals drive hints) but parked under a hidden layer until C55

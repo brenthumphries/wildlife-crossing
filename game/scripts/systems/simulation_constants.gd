@@ -92,4 +92,5 @@ const CAMERA_DRAG_TILT_DEG_PER_PX := 0.25  # middle-drag or two-finger vertical 
 const CAMERA_KEY_ROTATE_DEG_PER_SECOND := 90.0  # Q / E
 const CAMERA_KEY_PAN_VIEWS_PER_SECOND := 0.6    # arrows and edge scroll: fraction of the visible ground height per second
 const CAMERA_EDGE_SCROLL_MARGIN_PX := 10.0 # pointer this close to a window edge pans
+const CAMERA_TERRAIN_CLEARANCE := 0.75     # the camera stays this far above the terrain under it
 const CAMERA_PIVOT_MARGIN := 2.0           # the pivot may sit this far outside the sub-area's outer tile centres

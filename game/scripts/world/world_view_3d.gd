@@ -18,9 +18,14 @@ const FALLBACK_VIEWPORT_HEIGHT := CameraRig3D.FALLBACK_VIEWPORT_HEIGHT
 ## The rig this view frames through. Null leaves framing a no-op, which is
 ## what the pure tests use.
 var rig: CameraRig3D
+## The height field picking, framing and the camera share. Flat until loaded.
+var terrain: TerrainHeights
 
-func _init(view_rig: CameraRig3D = null) -> void:
+func _init(view_rig: CameraRig3D = null, heights: TerrainHeights = null) -> void:
 	rig = view_rig
+	terrain = heights if heights != null else TerrainHeights.new()
+	if rig != null:
+		rig.terrain = terrain
 
 # --- geometry (pure) ---------------------------------------------------------
 
@@ -63,7 +68,8 @@ static func ray_ground_point(origin: Vector3, direction: Vector3) -> Vector3:
 	var t := -origin.y / direction.y
 	return origin + direction * t
 
-## The tile a ray lands on, or `fallback` when it never reaches the ground.
+## The tile a ray lands on over a flat board, or `fallback` when it never
+## reaches the ground. The view picks with `TerrainHeights.tile_under_ray`.
 static func tile_under_ray(origin: Vector3, direction: Vector3, fallback: Vector2i) -> Vector2i:
 	if not ray_reaches_ground(origin, direction):
 		return fallback
@@ -93,15 +99,16 @@ static func ground_bounds(coords: Array) -> Rect2:
 
 # --- the seam ----------------------------------------------------------------
 
+## The centre of tile `c` on its top surface.
 func tile_to_world(c: Vector2i) -> Vector3:
-	return tile_centre(c)
+	return tile_centre(c) + Vector3(0.0, terrain.top(c), 0.0)
 
 func screen_to_tile(screen_position: Vector2) -> Vector2i:
 	var fallback := coord_at_ground(rig.pivot) if rig != null else Vector2i.ZERO
 	if rig == null or rig.camera == null or not rig.camera.is_inside_tree():
 		return fallback
 	var camera := rig.camera
-	return tile_under_ray(camera.project_ray_origin(screen_position),
+	return terrain.tile_under_ray(camera.project_ray_origin(screen_position),
 			camera.project_ray_normal(screen_position), fallback)
 
 func frame_tiles(coords: Array, on_screen_tile_px: float) -> void:
