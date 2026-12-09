@@ -7,12 +7,12 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 1 of 9. Written by tools/sprint.py at 2026-12-08T22:32-06:00. 1 done, 26 open.
+Day 1 of 9. Written by tools/sprint.py at 2026-12-08T22:45-06:00. 2 done, 25 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
 | D11 Record the v0.3.0 decisions: accept ADR 0023, add ADRs for mobile and the real-geography map | docs | 1 | done | #152 |  |
-| C44 Add iOS and Android export presets and a local mobile build script | mobile | 1 | open |  |  |
+| C44 Add iOS and Android export presets and a local mobile build script | mobile | 1 | done | #153 |  |
 | C48 Fetch the real-geography sources for the Y2Y corridor and record their licences | map | 1 | open |  |  |
 | C52 Introduce the world-view seam in 2D (ADR 0023 step 4) | 3d | 1 | open |  |  |
 | C49 Derive every sub-area's hex map and elevation from the real data | map | 1 | open |  |  |
