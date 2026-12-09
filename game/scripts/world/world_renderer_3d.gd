@@ -37,19 +37,17 @@ const AMBIENT_ENERGY := 0.4
 ## Where the Blender-built tile and crossing models live (art-direction §11).
 const MODEL_DIR := "res://assets/models/"
 ## How many seeded variants each tile id has: `tile_<id>.glb`, then `tile_<id>_v2.glb`.
-## Every id in tiles.json has a model; a missing file falls back to the prism. The
-## crossing model below is for forest tiles under a completed overpass.
+## Every id in tiles.json has a model; a missing file falls back to the prism. Crossing
+## pieces, road, railway and fence pieces and props are named by TileOrientation.
 const TILE_VARIANTS := {
 	"forest": 2, "forest_edge": 2, "old_growth": 2, "grassland": 2, "sagebrush": 2,
 	"alpine": 2, "alpine_meadow": 2, "subalpine": 2, "alpine_grassland": 2,
 	"boreal": 2, "wetland": 2, "cliff": 2,
-	"road": 1, "river": 1, "lake": 1, "fence": 1, "railway": 1, "urban": 1, "overpass": 1,
+	"road": 1, "river": 1, "lake": 1, "fence": 1, "railway": 1, "urban": 2, "overpass": 1,
 }
 ## Hash multipliers that spread a coordinate over the variants without a visible pattern.
 const VARIANT_HASH_Q := 73856093
 const VARIANT_HASH_R := 19349663
-const OVERPASS_FOREST_MODEL := "crossing_overpass_forest"
-const OVERPASS_TYPE := "overpass"
 ## Under a model the prism still draws, as earth, to close any gap to a lower
 ## neighbour. It sits this far below the model's top so the two never z-fight.
 const FILLER_DROP := 0.02
@@ -154,20 +152,28 @@ func refresh_colors() -> void:
 	var by_model: Dictionary = {}
 	for i in _tile_coords.size():
 		var c := _tile_coords[i]
-		var model := model_name(_built_world, covered, c)
+		var piece := placement(_built_world, covered, c)
+		var model: String = piece["model"]
 		var mesh := _model_mesh(model) if model != "" else null
 		var xf := prism_transform(terrain, c)
 		if mesh != null:
 			xf.origin.y -= FILLER_DROP
 			mm.set_instance_color(i, BASE_COLOR)
-			if not by_model.has(model):
-				by_model[model] = []
-			by_model[model].append(Transform3D(Basis.IDENTITY,
-					WorldView3D.tile_centre(c) + Vector3(0.0, terrain.top(c), 0.0)))
+			var on_tile := WorldView3D.tile_centre(c) + Vector3(0.0, terrain.top(c), 0.0)
+			_add_instance(by_model, model, Transform3D(TileOrientation.basis_for(piece["steps"]), on_tile))
+			var prop := TileOrientation.prop_for(_built_world, covered, c)
+			if not prop.is_empty() and _model_mesh(prop["model"]) != null:
+				_add_instance(by_model, prop["model"],
+						Transform3D(TileOrientation.basis_for(prop["steps"]), on_tile))
 		else:
 			mm.set_instance_color(i, tile_fill(_built_world, covered, c))
 		mm.set_instance_transform(i, xf)
 	_apply_model_instances(by_model)
+
+func _add_instance(by_model: Dictionary, model: String, xf: Transform3D) -> void:
+	if not by_model.has(model):
+		by_model[model] = []
+	by_model[model].append(xf)
 
 ## How many tiles currently draw `model_name_` (0 if none or not loaded).
 func model_instance_count(model_name_: String) -> int:
@@ -194,23 +200,27 @@ func _apply_model_instances(by_model: Dictionary) -> void:
 		for k in list.size():
 			node.multimesh.set_instance_transform(k, list[k])
 
-## The model that draws tile `c`, or "" for the plain prism. A frozen or flooded
-## tile keeps its state colour (the season is the news there); a covered forest
-## tile under an overpass gets the overpass, any other covered tile stays gold.
-## Roads, rivers, lakes, fences and urban tiles have models of their own now, so
-## being impassable or hazardous no longer forces a prism.
-static func model_name(world: WorldData, covered: Dictionary, c: Vector2i) -> String:
-	if world.is_frozen(c) or world.is_flooded(c):
-		return ""
+## The model that draws tile `c` and how many edges (counter-clockwise steps) it is
+## turned, as {"model", "steps"}; "" is the plain prism. A frozen or flooded tile keeps
+## its state colour (the season is the news there). A covered tile draws its crossing
+## piece, joined to the rest of its span (TileOrientation.crossing_piece); roads, railway
+## and fences are turned to join their neighbours across hex edges.
+static func placement(world: WorldData, covered: Dictionary, c: Vector2i) -> Dictionary:
 	if covered.has(c):
-		if covered[c] == OVERPASS_TYPE and world.biome_at(c) == "forest":
-			return OVERPASS_FOREST_MODEL
-		return ""
+		return TileOrientation.crossing_piece(world, covered, c)
+	if world.is_frozen(c) or world.is_flooded(c):
+		return {"model": "", "steps": 0}
 	var id := String(world.tile_at(c))
+	if id in TileOrientation.JOINED_IDS:
+		return TileOrientation.joined_piece(world, c)
 	if not TILE_VARIANTS.has(id):
-		return ""
+		return {"model": "", "steps": 0}
 	var v := variant_index(c, int(TILE_VARIANTS[id]))
-	return "tile_" + id + ("_v%d" % (v + 1) if v > 0 else "")
+	return {"model": "tile_" + id + ("_v%d" % (v + 1) if v > 0 else ""), "steps": 0}
+
+## The model name `placement` picks for tile `c`.
+static func model_name(world: WorldData, covered: Dictionary, c: Vector2i) -> String:
+	return placement(world, covered, c)["model"]
 
 ## Which of `count` variants cell `c` draws: a fixed hash of the coordinate, so a
 ## cell never changes look between rebuilds and neighbours rarely match.
