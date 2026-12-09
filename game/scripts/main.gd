@@ -56,6 +56,7 @@ const CREDITS_LAYER := 3
 const TELEMETRY_LAYER := 4
 const SNOWPACK_LAYER := 5
 const INFO_LAYER := 6
+const PAUSE_LAYER := 7
 
 var sim: Simulation
 ## The 2D renderer, or null when the 3D one was chosen.
@@ -95,6 +96,11 @@ var _credits: CreditsScreen
 var _telemetry: TelemetryMinigame
 var _snowpack: SnowpackMinigame
 var _info_panel: InformationPanel
+var _pause_menu: PauseMenu
+## The speed the pause menu found, so Resume puts it back.
+var _speed_before_menu := TimeController.SPEED_1X
+## What the device needs from the layout (C46): compact, touch and safe-area insets.
+var _layout := PhoneLayout.Profile.new()
 var _toolbar: Toolbar
 var _hint_coach: HintCoach
 ## The one input router (C45): touch, and the mouse's left button and motion,
@@ -183,6 +189,19 @@ func _ready() -> void:
 	info_layer.add_child(_info_panel)
 	_info_panel.setup(sim.information, sim.economy, sim.active_sub_area_id)
 
+	# The pause menu is the on-screen twin of the F-keys and the text-size keys, above every other
+	# screen, and modal like them.
+	var pause_layer := CanvasLayer.new()
+	pause_layer.layer = PAUSE_LAYER
+	add_child(pause_layer)
+	_pause_menu = PauseMenu.new()
+	pause_layer.add_child(_pause_menu)
+	_pause_menu.action_pressed.connect(_on_pause_menu_action_pressed)
+	_pause_menu.closed.connect(_on_pause_menu_closed)
+	_hud.menu_pressed.connect(_open_pause_menu)
+	_hud.build_confirm_pressed.connect(_on_hud_build_confirm_pressed)
+	_hud.build_cancel_pressed.connect(_on_hud_build_cancel_pressed)
+
 	# Speed changes (from the HUD or a loaded save) all land here; the sim owns the speed.
 	_hud.time_speed_selected.connect(_on_hud_time_speed_selected)
 	sim.time.time_speed_changed.connect(_hud.set_time_speed)
@@ -203,11 +222,18 @@ func _ready() -> void:
 		bus.donation_received.connect(_on_donation_received)
 		bus.milestone_reached.connect(_on_milestone_reached)
 
+	_apply_layout()
+	get_window().size_changed.connect(_apply_layout)
+
 	# "Tutorial loaded" is asserted verbatim by tools/smoke_boot.sh — keep it
 	# leading this line.
-	_log("Tutorial loaded. Press B to build the Bow Valley overpass. " \
-			+ "Press M for the world map. Press F1 for credits. " \
-			+ "F2 for Signal Chase, F3 for Snowpack Survey. I for information. F5 saves, F9 loads.")
+	if _layout.touch:
+		_log("Tutorial loaded. Tap Menu, then Tutorial crossing, to build the Bow Valley overpass. " \
+				+ "Tap Add crossing for the world map, Info for information. Menu saves and loads.")
+	else:
+		_log("Tutorial loaded. Press B to build the Bow Valley overpass. " \
+				+ "Press M for the world map. Press F1 for credits. " \
+				+ "F2 for Signal Chase, F3 for Snowpack Survey. I for information. F5 saves, F9 loads.")
 
 	# Continue from the title screen: the menu leaves the chosen slot here.
 	if not SaveManager.pending_load_path.is_empty():
@@ -386,6 +412,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_snowpack.close()
 		get_viewport().set_input_as_handled()
 		return
+	if _pause_menu != null and _pause_menu.is_open:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_pause_menu.close()
+		get_viewport().set_input_as_handled()
+		return
 	# Time keys work under the Info panel and in build mode, but after the guards
 	# above: the minigames own Space and the digits while they are open.
 	if event is InputEventKey and event.pressed and not event.echo \
@@ -436,7 +467,11 @@ func _unhandled_input(event: InputEvent) -> void:
 ## the HUD. Returns true if the key was a text-size shortcut (even at the end of
 ## the range, where the step does not move).
 func _apply_text_size_key(event: InputEventKey) -> bool:
-	var action := GameSettings.text_size_action(event.keycode, event.ctrl_pressed)
+	return _apply_text_size_action(GameSettings.text_size_action(event.keycode, event.ctrl_pressed))
+
+## Step the text size by `action`, save it and say so on the HUD. The keys and the pause menu's
+## buttons both come here. Returns false for NONE.
+func _apply_text_size_action(action: GameSettings.TextSizeAction) -> bool:
 	match action:
 		GameSettings.TextSizeAction.LARGER:
 			TextScale.step_up()
@@ -664,7 +699,10 @@ func _enter_build_mode(segment_id: String, _sub_area_id: int) -> void:
 	_update_build_status_label()
 	_hint_coach.dismiss_if_current(FIRST_STEP_HINT_ID)
 	_hint_coach.notify(HintCoach.EVENT_BUILD_MODE_OPENED)
-	_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
+	if _layout.touch:
+		_log("Build mode — tap tiles across the corridor, then Confirm or Cancel.")
+	else:
+		_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
 
 func _try_toggle_build_tile(screen_position: Vector2) -> void:
 	var coord: Vector2i = _view.screen_to_tile(screen_position)
@@ -723,6 +761,98 @@ func _try_open_world_select() -> void:
 	if _build_mode == null:
 		_open_world_select()
 
+## Fit every screen to the device (C46) and again whenever the window changes size: the dp-based
+## canvas, the compact layout below the breakpoint, the safe-area insets, the 44 pt touch targets.
+func _apply_layout() -> void:
+	_layout = PhoneLayout.apply(get_window())
+	_hud.set_layout(_layout)
+	_toolbar.set_layout(_layout)
+	_info_panel.set_layout(_layout)
+	_telemetry.set_layout(_layout)
+	_snowpack.set_layout(_layout)
+	_pause_menu.set_layout(_layout)
+	if _confirm_panel != null:
+		_confirm_panel.set_layout(_layout)
+	if _world_select != null:
+		_world_select.set_layout(_layout)
+	if _layout.touch:
+		PhoneLayout.enforce_touch_targets(self)
+
+## What the device needs from the layout right now, for tests.
+func layout_profile() -> PhoneLayout.Profile:
+	return _layout
+
+## The on-screen twin of every keyboard shortcut, by shortcut name, for tests. Each is a Button
+## that does what its key does.
+func shortcut_twins() -> Dictionary:
+	var twins: Dictionary = {}
+	var speeds: Dictionary = _hud.speed_buttons()
+	twins["Space"] = speeds[TimeController.PAUSED]
+	twins["1"] = speeds[TimeController.SPEED_1X]
+	twins["2"] = speeds[TimeController.SPEED_2X]
+	twins["3"] = speeds[TimeController.SPEED_4X]
+	twins["F1"] = _pause_menu.buttons()["credits"]
+	twins["F2"] = _pause_menu.buttons()["telemetry"]
+	twins["F3"] = _pause_menu.buttons()["snowpack"]
+	twins["F5"] = _pause_menu.buttons()["save"]
+	twins["F9"] = _pause_menu.buttons()["load"]
+	twins["B"] = _pause_menu.buttons()["tutorial"]
+	twins["M"] = _toolbar.add_crossing_button()
+	twins["I"] = _toolbar.info_button()
+	twins["Enter"] = _hud.build_buttons()[0]
+	twins["Escape"] = _hud.build_buttons()[1]
+	twins["Ctrl+="] = _pause_menu.buttons()["text_larger"]
+	twins["Ctrl+-"] = _pause_menu.buttons()["text_smaller"]
+	twins["Ctrl+0"] = _pause_menu.buttons()["text_reset"]
+	return twins
+
+## The Menu button's action: pause the clock and open the pause menu.
+func _open_pause_menu() -> void:
+	if _pause_menu.is_open or _modal_open():
+		return
+	_speed_before_menu = sim.time_scale
+	sim.time.set_speed(TimeController.PAUSED)
+	_pause_menu.open()
+
+func _on_pause_menu_closed() -> void:
+	sim.time.set_speed(_speed_before_menu)
+
+func _on_hud_build_confirm_pressed() -> void:
+	if _build_mode != null:
+		_confirm_build()
+
+func _on_hud_build_cancel_pressed() -> void:
+	if _build_mode != null:
+		_cancel_build()
+
+## A pause-menu entry. Text size keeps the menu open so the change shows; everything else closes
+## it first, so the clock resumes and the result (a toast, a screen) is what the player sees.
+func _on_pause_menu_action_pressed(action: String) -> void:
+	match action:
+		"text_larger":
+			_apply_text_size_action(GameSettings.TextSizeAction.LARGER)
+			return
+		"text_smaller":
+			_apply_text_size_action(GameSettings.TextSizeAction.SMALLER)
+			return
+		"text_reset":
+			_apply_text_size_action(GameSettings.TextSizeAction.RESET)
+			return
+	_pause_menu.close()
+	match action:
+		"save":
+			_quick_save()
+		"load":
+			_quick_load()
+		"credits":
+			_credits.open()
+		"telemetry":
+			_telemetry.start(randi())
+		"snowpack":
+			_snowpack.start(randi())
+		"tutorial":
+			_enter_build_mode(TUTORIAL_SEGMENT, TUTORIAL_SUB_AREA)
+
 ## The I key and the toolbar's Info button.
 func _open_info_panel() -> void:
 	_info_panel.open()
@@ -742,7 +872,8 @@ func _modal_open() -> bool:
 	return (_credits != null and _credits.is_open) \
 			or (_telemetry != null and _telemetry.is_open) \
 			or (_snowpack != null and _snowpack.is_open) \
-			or (_info_panel != null and _info_panel.is_open)
+			or (_info_panel != null and _info_panel.is_open) \
+			or (_pause_menu != null and _pause_menu.is_open)
 
 func _selection_active() -> bool:
 	return _world_select != null and _world_select.mode != WorldSelectController.Mode.INACTIVE
@@ -773,9 +904,16 @@ func _open_world_select() -> void:
 		_confirm_panel.attach_reserved_zones(_confirm_panel_reserved_zones)
 		_confirm_panel.confirmed.connect(_on_confirm_panel_confirmed)
 		layer.add_child(_confirm_panel)
+		_world_select.set_layout(_layout)
+		_confirm_panel.set_layout(_layout)
+		if _layout.touch:
+			PhoneLayout.enforce_touch_targets(layer)
 	if _world_select.mode == WorldSelectController.Mode.INACTIVE:
 		_world_select.enter_selection_mode()
-		_log("Crossing location selection — zoom in to pick a road to cross, Escape to exit.")
+		if _layout.touch:
+			_log("Crossing location selection — pinch to zoom in, then tap a road to cross.")
+		else:
+			_log("Crossing location selection — zoom in to pick a road to cross, Escape to exit.")
 
 ## The rectangles the confirm panel stays clear of: the HUD's clock and budget
 ## panels and the map header zone, in screen pixels.
