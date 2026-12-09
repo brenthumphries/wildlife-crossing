@@ -30,6 +30,8 @@ const BASE_COLOR := Color("#5A4430")
 const BASE_MARGIN := 2.0
 const AMBIENT_ENERGY := 0.4
 ## Where the Blender-built tile and crossing models live (art-direction §11).
+## The shared terrain shader: vertex colour plus the seasonal grade (art-direction §8).
+const TERRAIN_SHADER := "res://assets/shaders/terrain_season.gdshader"
 const MODEL_DIR := "res://assets/models/"
 ## How many seeded variants each tile id has: `tile_<id>.glb`, then `tile_<id>_v2.glb`.
 ## Every id in tiles.json has a model; a missing file falls back to the prism. Crossing
@@ -70,6 +72,15 @@ var tiles: MultiMeshInstance3D
 ## Draws the agent pool as billboarded species sprites (C60).
 var agents: AgentBillboards
 var sun: DirectionalLight3D
+## Lighting quality; mobile starts on LOW (no sun shadow). See `SeasonLook`.
+var quality: SeasonLook.Quality = SeasonLook.default_quality():
+	set(value):
+		quality = value
+		if sun != null:
+			sun.shadow_enabled = SeasonLook.shadows_at(quality)
+## The one material every terrain tile and model draws with; it carries the seasonal grade.
+var terrain_material: ShaderMaterial
+var season := SeasonLook.DEFAULT_SEASON
 var base: MeshInstance3D
 ## One MultiMesh per model in use, by model name ("tile_forest", ...). A tile
 ## whose model is missing from `MODEL_DIR` keeps the placeholder prism.
@@ -83,13 +94,18 @@ var _tile_coords: Array[Vector2i] = []
 var _rise: Dictionary = {}
 ## The world the tiles were built for; a load swaps `sim.world` and the board is rebuilt.
 var _built_world: WorldData = null
+var _environment: Environment
+var _look: Dictionary = {}
+var _look_tween: Tween
 
 func _ready() -> void:
+	quality = SeasonLook.quality_from_args(LaunchArgs.user_args())
 	_build_environment()
 	tiles = MultiMeshInstance3D.new()
 	tiles.name = "Tiles"
 	tiles.multimesh = _new_multimesh(build_prism_mesh(HEX * PLACEHOLDER_PRISM_SCALE, SKIRT),
 			_tile_material())
+	tiles.material_override = _tile_material()
 	add_child(tiles)
 	base = MeshInstance3D.new()
 	base.name = "Base"
@@ -105,6 +121,10 @@ func _ready() -> void:
 	if bus:
 		bus.season_changed.connect(_on_event_bus_season_changed)
 		bus.crossing_completed.connect(_on_event_bus_crossing_completed)
+	if sim != null and sim.seasons != null:
+		set_season(sim.seasons.season, false)
+	else:
+		set_season(season, false)
 	rebuild()
 
 func _process(_delta: float) -> void:
@@ -126,6 +146,7 @@ func rebuild() -> void:
 	for i in _tile_coords.size():
 		mm.set_instance_transform(i, prism_transform(terrain, _tile_coords[i]))
 	_fit_base()
+	_fit_snow_line()
 	refresh_colors()
 
 # The earth slab under the board, sized to the loaded sub-area.
@@ -204,6 +225,7 @@ func _apply_model_instances(by_model: Dictionary) -> void:
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = _model_mesh(model)
 			node.multimesh = mm
+			node.material_override = terrain_material
 			add_child(node)
 			_model_nodes[model] = node
 		var list: Array = by_model[model]
@@ -340,15 +362,15 @@ func _new_multimesh(mesh: Mesh, material: Material) -> MultiMesh:
 	mm.mesh = mesh
 	return mm
 
-func _tile_material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.roughness = 1.0
-	return m
+func _tile_material() -> ShaderMaterial:
+	if terrain_material == null:
+		terrain_material = ShaderMaterial.new()
+		terrain_material.shader = load(TERRAIN_SHADER)
+	return terrain_material
 
 func _build_environment() -> void:
 	var env := Environment.new()
+	_environment = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = BACKGROUND_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -363,10 +385,49 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(SUN_PITCH_DEG, SUN_YAW_DEG, 0.0)
 	sun.light_color = SUN_COLOR
 	sun.light_energy = SUN_ENERGY
-	sun.shadow_enabled = true
+	sun.shadow_enabled = SeasonLook.shadows_at(quality)
 	add_child(sun)
 
-func _on_event_bus_season_changed(_new_season: String) -> void:
+## Show `new_season`'s sun, sky and terrain grade, blended over `SeasonLook.BLEND_SECONDS`
+## when `animate` (an instant cut otherwise, for the first frame and for tests).
+func set_season(new_season: String, animate := true) -> void:
+	var from := _look if not _look.is_empty() else SeasonLook.look_for(new_season)
+	var to := SeasonLook.look_for(new_season)
+	season = new_season
+	if _look_tween != null:
+		_look_tween.kill()
+	if not animate or not is_inside_tree():
+		_apply_look(to)
+		return
+	_look_tween = create_tween()
+	_look_tween.tween_method(func(t: float) -> void: _apply_look(SeasonLook.blend(from, to, t)),
+			0.0, 1.0, SeasonLook.BLEND_SECONDS)
+
+func _apply_look(look: Dictionary) -> void:
+	_look = look
+	sun.light_color = look["sun_color"]
+	sun.light_energy = look["sun_energy"]
+	sun.rotation_degrees = Vector3(look["sun_pitch"], SUN_YAW_DEG, 0.0)
+	_environment.ambient_light_color = look["ambient_color"]
+	_environment.ambient_light_energy = look["ambient_energy"]
+	_environment.background_color = look["sky"]
+	var m := _tile_material()
+	m.set_shader_parameter("snow", look["snow"])
+	m.set_shader_parameter("autumn", look["autumn"])
+	m.set_shader_parameter("spring", look["spring"])
+	m.set_shader_parameter("grade_tint", look["tint"])
+
+## Put the snow line at a fraction of the loaded terrain's height range, so a flat
+## sub-area and a mountain one both show snow on their high ground first.
+func _fit_snow_line() -> void:
+	var low := terrain.floor_height()
+	var span := maxf(terrain.ceiling_height() - low, 0.001)
+	var m := _tile_material()
+	m.set_shader_parameter("snow_line", low + span * SeasonLook.SNOW_LINE_FRACTION)
+	m.set_shader_parameter("snow_band", span * SeasonLook.SNOW_BAND_FRACTION)
+
+func _on_event_bus_season_changed(new_season: String) -> void:
+	set_season(new_season)
 	# Deferred: the world's frozen and flooded state may be updated by another
 	# listener of the same signal.
 	refresh_colors.call_deferred()
