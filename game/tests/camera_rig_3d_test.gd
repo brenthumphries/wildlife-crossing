@@ -219,36 +219,61 @@ func test_a_right_drag_rotates_and_a_middle_drag_tilts() -> void:
 	rig._unhandled_input(_motion(Vector2(0, 20)))
 	assert_almost_eq(rig.pitch_deg, 50.0 + 20.0 * C.CAMERA_DRAG_TILT_DEG_PER_PX, 1e-4)
 
+# Touch reaches the rig through InputRouter and the WorldView seam (C45). The
+# view is held here: a signal connection does not keep a RefCounted alive.
+var _view: WorldView3D
+
+func _routed(rig: CameraRig3D) -> InputRouter:
+	var router := InputRouter.new(false)
+	var view := WorldView3D.new(rig)
+	_view = view
+	router.panned.connect(view.pan_by)
+	router.zoomed.connect(view.zoom_by)
+	router.rotated.connect(view.rotate_by)
+	router.tilted.connect(view.tilt_by)
+	return router
+
 func test_one_finger_pans() -> void:
 	var rig := _rig_in_viewport()
 	rig.set_pivot(Vector3(10.0, 0.0, 10.0))
-	rig._unhandled_input(_touch(0, Vector2(600, 300), true))
-	rig._unhandled_input(_drag(0, Vector2(700, 300)))
+	var router := _routed(rig)
+	router.feed(_touch(0, Vector2(600, 300), true), 0)
+	router.feed(_drag(0, Vector2(700, 300)), 16)
 	assert_lt(rig.pivot.x, 10.0)
 
 func test_two_fingers_pinch_to_zoom() -> void:
 	var rig := _rig_in_viewport()
 	rig.set_distance(60.0)
-	rig._unhandled_input(_touch(0, Vector2(500, 360), true))
-	rig._unhandled_input(_touch(1, Vector2(700, 360), true))
-	rig._unhandled_input(_drag(1, Vector2(900, 360)))   # spread 200 -> 400
+	var router := _routed(rig)
+	router.feed(_touch(0, Vector2(500, 360), true), 0)
+	router.feed(_touch(1, Vector2(700, 360), true), 0)
+	router.feed(_drag(1, Vector2(900, 360)), 16)   # spread 200 -> 400
 	assert_almost_eq(rig.distance, 30.0, 1e-3)
 
 func test_two_fingers_twist_to_rotate() -> void:
 	var rig := _rig_in_viewport()
-	rig._unhandled_input(_touch(0, Vector2(600, 360), true))
-	rig._unhandled_input(_touch(1, Vector2(700, 360), true))
-	rig._unhandled_input(_drag(1, Vector2(600, 460)))   # a quarter turn about finger 0
+	var router := _routed(rig)
+	router.feed(_touch(0, Vector2(600, 360), true), 0)
+	router.feed(_touch(1, Vector2(700, 360), true), 0)
+	router.feed(_drag(1, Vector2(600, 460)), 16)   # a quarter turn about finger 0
 	assert_almost_eq(rig.yaw, PI * 0.5, 1e-4)
 
 func test_two_fingers_dragged_down_together_tilt() -> void:
 	var rig := _rig_in_viewport()
 	rig.set_pitch(50.0)
-	rig._unhandled_input(_touch(0, Vector2(500, 300), true))
-	rig._unhandled_input(_touch(1, Vector2(700, 300), true))
-	rig._unhandled_input(_drag(0, Vector2(500, 340)))
-	rig._unhandled_input(_drag(1, Vector2(700, 340)))
+	var router := _routed(rig)
+	router.feed(_touch(0, Vector2(500, 300), true), 0)
+	router.feed(_touch(1, Vector2(700, 300), true), 0)
+	router.feed(_drag(0, Vector2(500, 340)), 16)
+	router.feed(_drag(1, Vector2(700, 340)), 32)
 	assert_gt(rig.pitch_deg, 50.0)
+
+func test_the_rig_itself_ignores_touch() -> void:
+	var rig := _rig_in_viewport()
+	rig.set_pivot(Vector3(10.0, 0.0, 10.0))
+	rig._unhandled_input(_touch(0, Vector2(600, 300), true))
+	rig._unhandled_input(_drag(0, Vector2(700, 300)))
+	assert_eq(rig.pivot, Vector3(10.0, 0.0, 10.0), "the router owns touch; no double pan")
 
 func test_emulated_mouse_events_from_touch_are_ignored() -> void:
 	var rig := _rig_in_viewport()

@@ -37,6 +37,26 @@ const RENDERERS: Array[String] = [RENDERER_2D, RENDERER_3D]
 ## Put back a framing taken with `capture_framing`, exactly.
 @abstract func restore_framing(framing: Dictionary) -> void
 
+# --- view intents from the InputRouter (C45) ----------------------------------
+# A view that cannot do one of these (2D has no rotation or tilt) leaves it a no-op.
+
+## Move the view so the ground under the pointer follows a drag of
+## `screen_delta` viewport pixels.
+func pan_by(_screen_delta: Vector2) -> void:
+	pass
+
+## Zoom by `factor` (> 1 brings the ground closer) about `screen_centre`.
+func zoom_by(_factor: float, _screen_centre: Vector2) -> void:
+	pass
+
+## Turn the view about the vertical axis by `radians`.
+func rotate_by(_radians: float) -> void:
+	pass
+
+## Tilt the view for a vertical two-finger drag of `screen_dy` pixels.
+func tilt_by(_screen_dy: float) -> void:
+	pass
+
 ## Frame a single tile at `on_screen_tile_px`.
 func frame_tile(c: Vector2i, on_screen_tile_px: float) -> void:
 	frame_tiles([c], on_screen_tile_px)

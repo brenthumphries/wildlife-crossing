@@ -13,6 +13,10 @@ const TILE_FLAT_TO_FLAT_PX := TILE_PX
 const ROW_SHEAR := 0.5
 ## ...and this fraction of a tile below it (about sqrt(3)/2, ADR 0023 decision 5).
 const ROW_STEP := 0.87
+## Touch zoom limits, as on-screen tile size in pixels. Framing (world-select)
+## may go outside them; only a pinch is held inside.
+const TOUCH_TILE_PX_MIN := 12.0
+const TOUCH_TILE_PX_MAX := 96.0
 
 ## The camera this view frames through. Null leaves framing a no-op and the
 ## screen equal to the world, which is what the pure tests use.
@@ -79,6 +83,18 @@ func restore_framing(framing: Dictionary) -> void:
 		return
 	camera.position = framing["position"]
 	camera.zoom = framing["zoom"]
+
+func pan_by(screen_delta: Vector2) -> void:
+	if camera == null:
+		return
+	camera.position -= screen_delta / camera.zoom.x
+
+func zoom_by(factor: float, _screen_centre: Vector2) -> void:
+	if camera == null or factor <= 0.0:
+		return
+	var px := clampf(on_screen_tile_px() * factor, TOUCH_TILE_PX_MIN, TOUCH_TILE_PX_MAX)
+	var scale := px / TILE_FLAT_TO_FLAT_PX
+	camera.zoom = Vector2(scale, scale)
 
 ## The viewport's canvas transform (camera included) once the camera is in
 ## the tree; identity before that.
