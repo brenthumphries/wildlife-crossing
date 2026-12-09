@@ -68,6 +68,18 @@ func frame_tiles(coords: Array, on_screen_tile_px: float) -> void:
 	if not coords.is_empty():
 		camera.position = centre_px(coords)
 
+func frame_tiles_in(coords: Array, on_screen_tile_px: float, visible_rect: Rect2,
+		viewport_size: Vector2) -> void:
+	frame_tiles(coords, on_screen_tile_px)
+	if camera == null or coords.is_empty():
+		return
+	# The camera looks at the viewport's centre; move it so the play area lands on the rect's.
+	camera.position -= (visible_rect.get_center() - viewport_size * 0.5) / camera.zoom.x
+
+## Where world point `world_px` lands on screen for a camera that is not yet in the tree.
+func world_to_screen(world_px: Vector2, viewport_size: Vector2) -> Vector2:
+	return (world_px - camera.position) * camera.zoom.x + viewport_size * 0.5
+
 func on_screen_tile_px() -> float:
 	if camera == null:
 		return TILE_FLAT_TO_FLAT_PX

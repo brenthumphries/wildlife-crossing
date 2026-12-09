@@ -15,12 +15,15 @@ const TUTORIAL_SEGMENT := "s7_trans_canada_bow_a"
 const BUILD_CROSSING_TYPE := "overpass"
 ## The hint id (hints.json) that opening the map or build mode dismisses.
 const FIRST_STEP_HINT_ID := "first_step"
-## Opening framing: a tile on the tutorial highway, so the first view shows
-## the crossing site, framed through the WorldView seam (ADR 0023).
+## A tile on the tutorial highway: a sample point for tests. The opening view frames the whole
+## play area instead (`_frame_play_area`), because the loaded sub-area is not centred on it.
 const CAMERA_FOCUS_COORD := Vector2i(13, 6)
-## How large a tile reads on screen in the opening view, flat-to-flat. 48 px is
+## The largest a tile reads on screen in the opening view, flat-to-flat. 48 px is
 ## the 2D view's 24 px tile at the 2x camera zoom it has always opened at.
 const CAMERA_TILE_PX := 48.0
+## The smallest the opening view makes a tile: where the play area does not fit, the view stays
+## readable and centred on it rather than shrinking it to a speck. 24 px is the 2D view's 1x.
+const CAMERA_TILE_PX_MIN := 24.0
 const WORLD_SELECT_SCENE := preload("res://scenes/ui/WorldSelectMap.tscn")
 const CROSSING_CUE := preload("res://assets/audio/crossing_chime.wav")
 ## The milestone celebration reuses the crossing chime, a fifth higher (no new audio asset).
@@ -101,6 +104,9 @@ var _pause_menu: PauseMenu
 var _speed_before_menu := TimeController.SPEED_1X
 ## What the device needs from the layout (C46): compact, touch and safe-area insets.
 var _layout := PhoneLayout.Profile.new()
+## The framing `_frame_play_area` last set. While the camera still matches it the player has not
+## moved it, so a window change may frame again.
+var _auto_framing: Dictionary = {}
 var _toolbar: Toolbar
 var _hint_coach: HintCoach
 ## The one input router (C45): touch, and the mouse's left button and motion,
@@ -132,9 +138,6 @@ func _ready() -> void:
 		_build_3d_view()
 	else:
 		_build_2d_view()
-	# Framed through the view: the hex basis is sheared, so raw
-	# `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
-	_view.frame_tile(CAMERA_FOCUS_COORD, CAMERA_TILE_PX)
 	_build_input_router()
 
 	_cue_player = AudioStreamPlayer.new()
@@ -227,6 +230,9 @@ func _ready() -> void:
 
 	_apply_layout()
 	get_window().size_changed.connect(_apply_layout)
+	# Framed through the view, after the layout knows the insets: the hex basis is sheared, so
+	# raw `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
+	_frame_play_area()
 
 	# "Tutorial loaded" is asserted verbatim by tools/smoke_boot.sh — keep it
 	# leading this line.
@@ -589,6 +595,7 @@ func _load_from(path: String) -> void:
 	_overlay.setup(sim.world, sim.graph, _sub_area_segments(sim.active_sub_area_id))
 	if _view is WorldView3D:
 		(_view as WorldView3D).bound_to(sim.world.all_coords())   # the 3D renderer rebuilds itself
+	_frame_play_area()
 	# `restore` announces nothing, so refresh the HUD's ledger labels by hand.
 	_hud.set_budget(sim.economy.budget)
 	_hud.set_last_donation(sim.economy.last_donation)
@@ -767,6 +774,18 @@ func _try_open_world_select() -> void:
 
 ## Fit every screen to the device (C46) and again whenever the window changes size: the dp-based
 ## canvas, the compact layout below the breakpoint, the safe-area insets, the 44 pt touch targets.
+## Centre the play area (the loaded sub-area) in the visible rect: the viewport less the
+## safe-area insets. Runs at load, after a sub-area change and, until the player has moved the
+## camera, when the window or insets change (a phone settles its size after the first frame).
+func _frame_play_area() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var insets := _layout.insets
+	var visible := Rect2(Vector2(insets.left, insets.top),
+			viewport_size - Vector2(insets.left + insets.right, insets.top + insets.bottom))
+	_view.frame_play_area(sim.world.all_coords(), visible, viewport_size,
+			CAMERA_TILE_PX_MIN, CAMERA_TILE_PX)
+	_auto_framing = _view.capture_framing()
+
 func _apply_layout() -> void:
 	_layout = PhoneLayout.apply(get_window())
 	_hud.set_layout(_layout)
@@ -781,6 +800,8 @@ func _apply_layout() -> void:
 		_world_select.set_layout(_layout)
 	if _layout.touch:
 		PhoneLayout.enforce_touch_targets(self)
+	if _view != null and not _auto_framing.is_empty() and _view.capture_framing() == _auto_framing:
+		_frame_play_area()   # untouched since it was framed: follow the new window
 
 ## What the device needs from the layout right now, for tests.
 func layout_profile() -> PhoneLayout.Profile:
@@ -999,7 +1020,8 @@ func _process(delta: float) -> void:
 	if _rig != null:
 		# The camera keys and edge scroll stop under a modal or the map screen.
 		_rig.input_enabled = not _modal_open() and not _selection_active()
-		_rig.edge_scroll_enabled = not _router.last_input_was_touch
+		# A phone has no hovering mouse: its pointer rests at (0, 0), which reads as an edge.
+		_rig.edge_scroll_enabled = not _router.last_input_was_touch and not OS.has_feature("mobile")
 	if _modal_open():
 		_router.reset()   # a modal swallows the release; never long-press under it
 	else:

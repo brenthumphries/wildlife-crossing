@@ -56,7 +56,7 @@ const CUE_ICON_BASE_SIZE := 24.0
 const HINT_WIDTH_BASE := 420
 const HINT_DISMISS_TEXT := "Got it"
 ## The keys line under the build status readout, up for as long as build mode is open (ATT-175).
-const BUILD_KEYS_TEXT := "Enter to confirm · Esc to cancel"
+const BUILD_KEYS_TEXT := "{Enter to confirm · Esc to cancel|Tap Confirm or Cancel}"
 
 var _clock_panel: PanelContainer
 var _clock_stack: VBoxContainer
@@ -140,7 +140,7 @@ func _build_ui() -> void:
 	_build_status_label.hide()   # shown only while build mode is open
 
 	_build_keys_label = _add_label(Color.WHITE, _toast_stack)
-	_build_keys_label.text = BUILD_KEYS_TEXT
+	_build_keys_label.text = InputWording.pick(BUILD_KEYS_TEXT)
 	_build_keys_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_build_keys_label.hide()   # shown with the status readout
 

@@ -17,6 +17,9 @@ const FALLBACK_VIEWPORT_HEIGHT := CameraRig3D.FALLBACK_VIEWPORT_HEIGHT
 ## Framing searches this many halvings for the boom that shows the asked size
 ## when the terrain has lifted the camera (one part in 4096 of the boom).
 const FRAME_LIFT_SEARCH_STEPS := 12
+## Re-centring passes in `frame_tiles_in`, and the miss (px) it stops at.
+const FRAME_CENTRE_PASSES := 4
+const FRAME_CENTRE_TOLERANCE_PX := 1.0
 
 ## The rig this view frames through. Null leaves framing a no-op, which is
 ## what the pure tests use.
@@ -137,6 +140,21 @@ func frame_tiles(coords: Array, on_screen_tile_px: float) -> void:
 		else:
 			short = rig.distance
 	rig.set_distance((short + long) * 0.5)
+
+func frame_tiles_in(coords: Array, on_screen_tile_px: float, visible_rect: Rect2,
+		_viewport_size: Vector2) -> void:
+	frame_tiles(coords, on_screen_tile_px)
+	if rig == null or rig.camera == null or coords.is_empty() or not rig.camera.is_inside_tree():
+		return
+	# The pivot sits at the viewport's centre. Pan until the play area's centre is at the rect's;
+	# perspective makes one step inexact, so repeat.
+	var centre := ground_bounds(coords).get_center()
+	var ground := Vector3(centre.x, terrain.smooth_at(centre.x, centre.y), centre.y)
+	for _i: int in FRAME_CENTRE_PASSES:
+		var shift := visible_rect.get_center() - rig.camera.unproject_position(ground)
+		if shift.length() < FRAME_CENTRE_TOLERANCE_PX:
+			return
+		rig.drag_pan(shift)
 
 ## The tile size at the focus (the rig's pivot): a tile's flat-to-flat width
 ## across the screen at the true camera-to-pivot distance, which is the boom

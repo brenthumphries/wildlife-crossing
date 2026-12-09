@@ -12,6 +12,9 @@ const RENDERER_2D := "2d"
 const RENDERER_3D := "3d"
 const DEFAULT_RENDERER := RENDERER_2D
 const RENDERERS: Array[String] = [RENDERER_2D, RENDERER_3D]
+## Row layout shared by both projections, for `fit_tile_px` (in tiles).
+const FIT_ROW_SHEAR := 0.5
+const FIT_ROW_STEP := 0.866
 
 ## The world-space position of the centre of tile `c`. A 2D view answers on
 ## the z = 0 plane; a 3D view answers on the tile's top surface.
@@ -70,6 +73,35 @@ func segment_zoom_activate_px() -> float:
 ## activate value, so the band between them is the PRD's hysteresis.
 func segment_zoom_deactivate_px() -> float:
 	return float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
+
+## Frame the tiles `coords` so their bounding box is centred on `visible_rect` (viewport pixels:
+## the viewport less the safe-area insets) at `on_screen_tile_px`. `viewport_size` is the whole
+## viewport, whose centre the camera looks at. The default ignores the rect and centres on the viewport.
+func frame_tiles_in(coords: Array, on_screen_tile_px: float, _visible_rect: Rect2,
+		_viewport_size: Vector2) -> void:
+	frame_tiles(coords, on_screen_tile_px)
+
+## The tile size (flat-to-flat px) at which `coords` just fills `size` pixels. Both projections
+## lay rows about sqrt(3)/2 of a tile apart and half a tile sheared, so one measure serves both.
+func fit_tile_px(coords: Array, size: Vector2) -> float:
+	if coords.is_empty() or size.x <= 0.0 or size.y <= 0.0:
+		return INF
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for c: Vector2i in coords:
+		var p := Vector2(c.x + c.y * FIT_ROW_SHEAR, c.y * FIT_ROW_STEP)
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var extent := hi - lo + Vector2.ONE   # a tile's own width and (about) height on each side
+	return minf(size.x / extent.x, size.y / extent.y)
+
+## Frame the play area `coords` in the visible rect: centred on it, as large as fits but never
+## outside `min_tile_px`..`max_tile_px`, so a small screen shows a readable middle rather than a
+## speck and a big one does not blow the map up.
+func frame_play_area(coords: Array, visible_rect: Rect2, viewport_size: Vector2,
+		min_tile_px: float, max_tile_px: float) -> void:
+	var px := clampf(fit_tile_px(coords, visible_rect.size), min_tile_px, max_tile_px)
+	frame_tiles_in(coords, px, visible_rect, viewport_size)
 
 ## Frame a single tile at `on_screen_tile_px`.
 func frame_tile(c: Vector2i, on_screen_tile_px: float) -> void:
