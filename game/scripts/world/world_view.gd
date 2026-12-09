@@ -57,6 +57,20 @@ func rotate_by(_radians: float) -> void:
 func tilt_by(_screen_dy: float) -> void:
 	pass
 
+# --- segment-zoom thresholds (ADR 0021, ADR 0023 "Zoom thresholds") ----------
+# Both are on-screen tile sizes, read against `on_screen_tile_px()`. A view
+# whose tile size varies across the screen re-tunes them for its own projection.
+
+## The tile size, in viewport pixels at the view's focus, at which world
+## select enters segment mode.
+func segment_zoom_activate_px() -> float:
+	return float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX)
+
+## The tile size below which segment mode is left again. Lower than the
+## activate value, so the band between them is the PRD's hysteresis.
+func segment_zoom_deactivate_px() -> float:
+	return float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
+
 ## Frame a single tile at `on_screen_tile_px`.
 func frame_tile(c: Vector2i, on_screen_tile_px: float) -> void:
 	frame_tiles([c], on_screen_tile_px)

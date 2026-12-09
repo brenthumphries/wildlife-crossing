@@ -188,3 +188,53 @@ func test_bound_to_keeps_the_pivot_over_the_sub_area() -> void:
 			.grow(SimulationConstants.CAMERA_PIVOT_MARGIN)
 	assert_almost_eq(rig.pivot.x, b.position.x, 1e-4)
 	assert_almost_eq(rig.pivot.z, b.end.y, 1e-4)
+
+# --- the segment-zoom measure at the focus (C56, ADR 0023 "Zoom thresholds") ---
+
+## The tile at the pivot, projected: its flat-to-flat width across the screen.
+func _projected_focus_tile_px(rig: CameraRig3D) -> float:
+	var right := rig.camera.global_basis.x
+	right.y = 0.0
+	right = right.normalized() * HEX * 0.5
+	return rig.camera.unproject_position(rig.pivot - right).distance_to(
+			rig.camera.unproject_position(rig.pivot + right))
+
+func test_the_tile_size_is_the_projected_tile_at_the_focus_at_any_tilt_and_turn() -> void:
+	var rig := _rig_in_viewport()
+	var view := WorldView3D.new(rig)
+	view.frame_tile(Vector2i(8, 6), 20.0)
+	for pitch: float in [SimulationConstants.CAMERA_PITCH_MIN_DEG, SimulationConstants.CAMERA_PITCH_DEFAULT_DEG,
+			SimulationConstants.CAMERA_PITCH_MAX_DEG]:
+		for yaw: float in [0.0, 0.9, -2.3]:
+			rig.set_pitch(pitch)
+			rig.set_yaw(yaw)
+			assert_almost_eq(view.on_screen_tile_px(), _projected_focus_tile_px(rig), 0.05,
+					"pitch %.0f yaw %.1f" % [pitch, yaw])
+
+func test_a_camera_lifted_by_terrain_is_measured_and_framed_at_its_true_distance() -> void:
+	var rig := _rig_in_viewport()
+	var heights := TerrainHeights.new()
+	var view := WorldView3D.new(rig, heights)
+	rig.set_pitch(SimulationConstants.CAMERA_PITCH_MIN_DEG)
+	var boom := WorldView3D.distance_for_tile_px(20.0, VIEWPORT_SIZE.y, SimulationConstants.CAMERA_FOV_DEG)
+	# A ridge behind the focus, under where the camera would hang, taller than the camera.
+	var behind := boom * cos(deg_to_rad(SimulationConstants.CAMERA_PITCH_MIN_DEG))
+	var ridge_height := boom * sin(deg_to_rad(SimulationConstants.CAMERA_PITCH_MIN_DEG)) + 12.0
+	# Broad enough that the shortened boom still hangs over it.
+	for dq in range(-12, 13):
+		for dz in range(-15, 6):
+			heights.set_top(WorldView3D.coord_at_ground(Vector3(dq * HEX, 0.0, behind + dz * HEX)), ridge_height)
+	view.frame_tiles([Vector2i.ZERO], 20.0)
+	assert_gt(view.focus_distance(), rig.distance + 0.01, "precondition: the ridge lifted the camera")
+	assert_almost_eq(view.on_screen_tile_px(), _projected_focus_tile_px(rig), 0.05,
+			"the measure follows the lifted camera")
+	assert_almost_eq(view.on_screen_tile_px(), 20.0, 0.5, "and framing still lands on the size asked for")
+
+func test_the_3d_view_uses_its_retuned_thresholds() -> void:
+	var view := WorldView3D.new()
+	assert_eq(view.segment_zoom_activate_px(), float(SimulationConstants.SEGMENT_ZOOM_3D_ACTIVATE_PX))
+	assert_eq(view.segment_zoom_deactivate_px(), float(SimulationConstants.SEGMENT_ZOOM_3D_DEACTIVATE_PX))
+	assert_gt(view.segment_zoom_activate_px(), view.segment_zoom_deactivate_px(), "a hysteresis band")
+	assert_true(WorldView3D.distance_for_tile_px(view.segment_zoom_deactivate_px(), 720.0,
+			SimulationConstants.CAMERA_FOV_DEG) < SimulationConstants.CAMERA_DISTANCE_MAX,
+			"the boom can zoom out past the deactivate size on a 720 px screen")

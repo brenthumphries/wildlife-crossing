@@ -45,6 +45,8 @@ func test_simulation_constants_match_schema() -> void:
 	assert_eq(SimulationConstants.DAYS_PER_SEASON, 90, "DAYS_PER_SEASON")
 	assert_eq(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX, 16, "SEGMENT_ZOOM_ACTIVATE_PX")
 	assert_eq(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX, 12, "SEGMENT_ZOOM_DEACTIVATE_PX")
+	assert_eq(SimulationConstants.SEGMENT_ZOOM_3D_ACTIVATE_PX, 20, "SEGMENT_ZOOM_3D_ACTIVATE_PX")
+	assert_eq(SimulationConstants.SEGMENT_ZOOM_3D_DEACTIVATE_PX, 15, "SEGMENT_ZOOM_3D_DEACTIVATE_PX")
 	assert_eq(SimulationConstants.CROSSING_FEEDBACK_COALESCE_SECONDS, 2.0, "CROSSING_FEEDBACK_COALESCE_SECONDS")
 	assert_eq(SimulationConstants.TRUST_THRESHOLD_DEFAULT, 100, "TRUST_THRESHOLD_DEFAULT")
 	assert_eq(SimulationConstants.MAX_AGENTS_PER_VISIBLE_PATCH, 8, "MAX_AGENTS_PER_VISIBLE_PATCH")

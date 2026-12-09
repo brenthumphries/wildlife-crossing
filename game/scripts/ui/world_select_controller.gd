@@ -3,7 +3,9 @@
 ## locked sub-area gating, and Escape exit (crossing-location-selection PRD P0;
 ## roadmap Phase 2; ADR 0013 naming; ADR 0002 flat-to-flat zoom measure). At
 ## segment zoom the card grid gives way to the live world: this controller
-## frames the world view and draws nothing over it (ADR 0021). Zoom comes from
+## frames the world view and draws nothing over it (ADR 0021). The thresholds
+## and the tile size they read both come through the WorldView seam (ADR 0023),
+## so a 3D view measures at its camera's focus with its own values (C56). Zoom comes from
 ## the mouse wheel, a Mac trackpad's two-finger scroll (pan gesture) and its
 ## pinch (magnify gesture); all three step through `zoom_in()`/`zoom_out()`.
 ## C30: hovering a card shows a name + summary tooltip, and every label takes its
@@ -35,9 +37,13 @@ const ZOOM_STEP := 1.25                    # multiplicative scroll-wheel step
 ## Pan-gesture delta.y that makes one zoom step. A macOS two-finger swipe streams
 ## many small deltas; accumulating them keeps one swipe to a few steps. Tune by feel.
 const PAN_DELTA_PER_STEP := 4.0
+## A measured tile within this of a threshold counts as on it: a 3D view reads
+## its tile back through float32 camera positions, so 20 px comes back 19.9999.
+const THRESHOLD_TOLERANCE_PX := 0.01
 ## A locked sub-area is blocked at its boundary: on-screen tile size is held at
 ## or below the segment-mode deactivate threshold, so segment-level resolution
-## is unreachable inside it (PRD rule 5).
+## is unreachable inside it (PRD rule 5). This is the value with no world view
+## attached; `locked_max_tile_px()` reads the view's own threshold.
 const LOCKED_MAX_TILE_PX := float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
 
 # --- world-map card layout: color-fill placeholder, or real art where a
@@ -260,10 +266,35 @@ func exit_selection_mode(cancelled: bool = true) -> void:
 		if bus:
 			bus.selection_cancelled.emit()
 
-## On-screen tile size (flat-to-flat px) at the current zoom — the measure the
-## segment-mode thresholds are defined against.
+## On-screen tile size (flat-to-flat px) — the measure the segment-mode
+## thresholds read. While the live world is framed it is the world view's own
+## measure at its focus, through the seam; over the card grid, where no world
+## shows, it is the size the zoom asks for.
 func tile_px() -> float:
+	if _framing_saved and _world_view != null:
+		return _world_view.on_screen_tile_px()
+	return requested_tile_px()
+
+## The tile size the current zoom asks the world view for.
+func requested_tile_px() -> float:
 	return BASE_TILE_FLAT_TO_FLAT_PX * zoom
+
+## The tile size at which segment mode starts: the world view's value, or the
+## 2D constant with no view attached.
+func activate_px() -> float:
+	if _world_view != null:
+		return _world_view.segment_zoom_activate_px()
+	return float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX)
+
+## The tile size below which segment mode ends (the hysteresis floor).
+func deactivate_px() -> float:
+	if _world_view != null:
+		return _world_view.segment_zoom_deactivate_px()
+	return float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
+
+## The largest tile a locked focus may show: the deactivate threshold.
+func locked_max_tile_px() -> float:
+	return deactivate_px()
 
 ## Set the zoom level, clamping to global limits and to the locked-sub-area
 ## boundary; updates segment mode with hysteresis.
@@ -272,13 +303,17 @@ func set_zoom(value: float) -> void:
 		return
 	var clamped := clampf(value, ZOOM_MIN, ZOOM_MAX)
 	if not is_sub_area_unlocked(focused_sub_area_id):
-		var locked_max := LOCKED_MAX_TILE_PX / BASE_TILE_FLAT_TO_FLAT_PX
+		var locked_max := locked_max_tile_px() / BASE_TILE_FLAT_TO_FLAT_PX
 		if clamped > locked_max:
 			clamped = locked_max
 			zoom_blocked.emit(focused_sub_area_id)
 	zoom = clamped
-	_update_mode()
+	# Frame first, so the mode reads the tile the player will see; then, if the
+	# mode change ended the reveal, put the player's view back.
 	_sync_world_view()
+	_update_mode()
+	if not _wants_world():
+		_sync_world_view()
 	queue_redraw()
 
 func zoom_in() -> void:
@@ -329,7 +364,7 @@ func _zoom_by_steps(steps: int) -> void:
 			zoom_out()
 
 ## How far the live world has replaced the card grid, 0..1: 0 at world zoom
-## (below SEGMENT_ZOOM_DEACTIVATE_PX) and whenever focus is locked, rising
+## (at or below `deactivate_px()`) and whenever focus is locked, rising
 ## linearly across the hysteresis band, and 1 throughout segment mode. There is
 ## no loading step between the two — the cards fade as the world comes up.
 func world_reveal() -> float:
@@ -337,10 +372,7 @@ func world_reveal() -> float:
 		return 1.0
 	if mode != Mode.WORLD or not is_sub_area_unlocked(focused_sub_area_id):
 		return 0.0
-	var band := float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX) \
-			- float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
-	return clampf(
-			(tile_px() - float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)) / band, 0.0, 1.0)
+	return clampf((tile_px() - deactivate_px()) / (activate_px() - deactivate_px()), 0.0, 1.0)
 
 ## Opacity of this controller's own backdrop and card grid: the complement of
 ## `world_reveal()`. 0 in segment mode, so nothing it draws covers the world or
@@ -575,38 +607,51 @@ func _on_event_bus_sub_area_unlocked(sub_area_id: int, _entity_id: String) -> vo
 	unlock_sub_area(sub_area_id)
 
 # Apply the segment-mode state machine with hysteresis: activate at
-# ≥ SEGMENT_ZOOM_ACTIVATE_PX in an unlocked sub-area, deactivate below
-# SEGMENT_ZOOM_DEACTIVATE_PX or when focus lands on a locked sub-area.
+# ≥ activate_px() in an unlocked sub-area, deactivate below deactivate_px()
+# or when focus lands on a locked sub-area. Both read tile_px(). Leaving also
+# honours the request: a view that cannot show a tile below the floor (a 3D
+# boom at its farthest on a very tall screen) must not hold the player in.
 func _update_mode() -> void:
 	if mode == Mode.WORLD:
-		if tile_px() >= float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX) \
+		if tile_px() >= activate_px() - THRESHOLD_TOLERANCE_PX \
 				and is_sub_area_unlocked(focused_sub_area_id):
 			mode = Mode.SEGMENT
 			segment_mode_entered.emit(focused_sub_area_id)
 	elif mode == Mode.SEGMENT:
-		if tile_px() < float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX) \
+		var smallest := minf(tile_px(), requested_tile_px())
+		if smallest < deactivate_px() - THRESHOLD_TOLERANCE_PX \
 				or not is_sub_area_unlocked(focused_sub_area_id):
 			mode = Mode.WORLD
 			clear_hover()
 			segment_mode_exited.emit()
 
 # Frame the world view from this controller's zoom while any of the live
-# world shows: the view's on-screen tile size equals `tile_px()`, centred on
-# the focused sub-area. When the reveal ends, put back the framing the player had.
+# world shows, centred on the focused sub-area. When the reveal ends, put back
+# the framing the player had. The thresholds then read what the view reports,
+# so a view that shows a different size than asked (a 3D boom at its limit) is
+# judged by the tile on screen, never by the request.
 func _sync_world_view() -> void:
 	if _world_view == null:
 		return
-	if world_reveal() > 0.0:
+	if _wants_world():
 		if not _framing_saved:
 			_saved_framing = _world_view.capture_framing()
 			_framing_saved = true
 		var tiles: Array = []
 		if _world_tiles_of.is_valid():
 			tiles = _world_tiles_of.call(focused_sub_area_id)
-		_world_view.frame_tiles(tiles, tile_px())
+		_world_view.frame_tiles(tiles, requested_tile_px())
 	elif _framing_saved:
 		_world_view.restore_framing(_saved_framing)
 		_framing_saved = false
+
+# Whether the live world should show: always in segment mode, and in world mode
+# once the zoom asks for more than the deactivate size over an unlocked focus.
+func _wants_world() -> bool:
+	if mode == Mode.SEGMENT:
+		return true
+	return mode == Mode.WORLD and is_sub_area_unlocked(focused_sub_area_id) \
+			and requested_tile_px() > deactivate_px()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if mode == Mode.INACTIVE:
