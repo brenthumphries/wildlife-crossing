@@ -18,6 +18,9 @@ var _habitat: HabitatManager
 var _species: Dictionary
 var _env: EnvConfig
 var _rng: RandomNumberGenerator
+## Goal-selection cache: species id -> habitat patch indices, for one graph generation.
+var _habitat_patches_generation: int = -1
+var _habitat_patches_cache: Dictionary = {}
 var _coverage: Dictionary = {}
 
 ## The season goal selection runs in; the simulation keeps it current. A species
@@ -115,14 +118,11 @@ func goal_reach(sp: Dictionary) -> int:
 	return int(round(float(sp.get("range_tiles", 0)) * mult))
 
 func _weighted_patch_goal(from: Vector2i, sp: Dictionary, reach: int) -> Vector2i:
-	var habitat: Dictionary = _graph.resolve_habitat_biomes(sp)
 	var from_patch: int = _graph.patch_at(from)
 	var candidates: Array = []
 	var total: float = 0.0
-	for i in _graph.patches.size():
+	for i: int in _habitat_patches(sp):
 		if i == from_patch:
-			continue
-		if not habitat.has(_habitat.patch_biome(i)):
 			continue
 		var rep: Vector2i = _graph.patches[i]["tiles"][0]
 		var d: int = HexGrid.distance(from, rep)
@@ -141,10 +141,26 @@ func _weighted_patch_goal(from: Vector2i, sp: Dictionary, reach: int) -> Vector2
 			return c["tile"]
 	return candidates[-1]["tile"]
 
+## Indices (ascending) of the patches whose biome is in the species' habitat,
+## cached per graph generation: patches and biomes are fixed between builds.
+func _habitat_patches(sp: Dictionary) -> Array:
+	if _habitat_patches_generation != _graph.generation:
+		_habitat_patches_generation = _graph.generation
+		_habitat_patches_cache.clear()
+	var sid: String = String(sp.get("id", ""))
+	if not _habitat_patches_cache.has(sid):
+		var habitat: Dictionary = _graph.resolve_habitat_biomes(sp)
+		var out: Array = []
+		for i in _graph.patches.size():
+			if habitat.has(_habitat.patch_biome(i)):
+				out.append(i)
+		_habitat_patches_cache[sid] = out
+	return _habitat_patches_cache[sid]
+
 func _forage_goal(from: Vector2i) -> Vector2i:
 	var options: Array = []
-	for c in _world.all_coords():
-		if _world.is_walkable(c) and HexGrid.distance(from, c) <= SimulationConstants.FORAGE_RADIUS_TILES:
+	for c in _world.coords_within(from, SimulationConstants.FORAGE_RADIUS_TILES):
+		if _world.is_walkable(c):
 			options.append(c)
 	if options.is_empty():
 		return from
