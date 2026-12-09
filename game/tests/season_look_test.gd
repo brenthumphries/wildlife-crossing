@@ -81,5 +81,27 @@ func test_setting_quality_toggles_the_sun_shadow() -> void:
 	rend.quality = SeasonLook.Quality.FULL
 	assert_true(rend.sun.shadow_enabled)
 
+func test_a_load_puts_the_renderer_on_the_loaded_season() -> void:
+	var main: Main = MAIN_SCENE.instantiate()
+	main.renderer_override = WorldView.RENDERER_3D
+	add_child_autofree(main)
+	await wait_process_frames(2)
+	var rend := _renderer(main)
+	# Save in winter ...
+	main.sim.seasons.restore(2026, "winter", 3)
+	var path := "user://c65_season_probe.json"
+	assert_eq(main._save_to(path), "")
+	# ... then load from a spring game (V22's P01 probe).
+	main.sim.seasons.restore(2026, "spring", 3)
+	rend.set_season("spring", false)
+	assert_eq(rend.season, "spring")
+	main._load_from(path)
+	await wait_process_frames(3)
+	assert_eq(main.sim.seasons.season, "winter")
+	assert_eq(rend.season, "winter", "renderer follows the restored clock")
+	assert_eq(rend.terrain_material.get_shader_parameter("snow"), 1.0)
+	assert_eq(rend.sun.light_color, SeasonLook.look_for("winter")["sun_color"])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 func _renderer(main: Main) -> WorldRenderer3D:
 	return main.get_node("World3D") as WorldRenderer3D

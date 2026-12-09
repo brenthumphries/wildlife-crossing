@@ -96,6 +96,8 @@ var _rise: Dictionary = {}
 var _built_world: WorldData = null
 var _environment: Environment
 var _look: Dictionary = {}
+## The clock's season as of the last frame, to notice a restore that announced nothing.
+var _clock_season := ""
 var _look_tween: Tween
 
 func _ready() -> void:
@@ -132,11 +134,13 @@ func _process(_delta: float) -> void:
 		return
 	if sim.world != _built_world:
 		rebuild()
+	_follow_clock()
 	_update_agents()
 
 ## Lay out one prism per tile of the loaded world and colour them.
 func rebuild() -> void:
 	_built_world = sim.world if sim != null else null
+	_follow_clock()
 	_tile_coords.clear()
 	if _built_world != null:
 		_tile_coords.assign(_built_world.all_coords())
@@ -425,6 +429,15 @@ func _fit_snow_line() -> void:
 	var m := _tile_material()
 	m.set_shader_parameter("snow_line", low + span * SeasonLook.SNOW_LINE_FRACTION)
 	m.set_shader_parameter("snow_band", span * SeasonLook.SNOW_BAND_FRACTION)
+
+## Show the season the clock is on. A load restores the clock without announcing
+## `season_changed`, so the look is re-read from the clock instead of trusted to the signal.
+func _follow_clock() -> void:
+	if sim == null or sim.seasons == null or sim.seasons.season == _clock_season:
+		return
+	_clock_season = sim.seasons.season
+	if _clock_season != season:   # a normal season change already animated to this
+		set_season(_clock_season, false)
 
 func _on_event_bus_season_changed(new_season: String) -> void:
 	set_season(new_season)
