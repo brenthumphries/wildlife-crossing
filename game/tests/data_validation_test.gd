@@ -252,10 +252,15 @@ func test_world_map_fixture_resolves() -> void:
 # --- segments --------------------------------------------------------------
 
 func test_segments_schema_and_geometry() -> void:
-	pending("C51: segments.json still names the hand-authored hazard cells; "
-		+ "the real-data maps (C49) put roads and rivers elsewhere. C51 re-fits Bow "
-		+ "Valley's segments and hotspots; the other sub-areas' segments follow when they unlock.")
-	return
+	# C51: the playable sub-area's segments are derived from its real map by
+	# tools/geo_build.py, so their geometry is checked against that map. Locked
+	# sub-areas still carry hand-authored segments from before the real maps
+	# (C49); they are schema-checked here and re-derived when each area unlocks.
+	var playable := {}
+	for sa in _records("sub_areas.json", "sub_areas"):
+		if bool(sa.get("starts_unlocked", false)):
+			playable[int(sa["id"])] = true
+	assert_gt(playable.size(), 0, "at least one sub-area starts unlocked")
 	var registry := {}
 	for t in _records("tiles.json", "tiles"):
 		registry[t["id"]] = t
@@ -274,6 +279,8 @@ func test_segments_schema_and_geometry() -> void:
 		assert_true(["road", "river"].has(seg["hazard_type"]), ctx + " hazard_type is valid")
 		var tiles: Array = seg["tiles"]
 		assert_gt(tiles.size(), 0, ctx + " has at least one tile")
+		if not playable.has(sa):
+			continue
 		if not worlds.has(sa):
 			var wd := WorldData.new()
 			wd.load_from_dict(WorldData.parse_file(WORLD + "sub_area_%d.json" % sa), registry)

@@ -1,7 +1,7 @@
 ## Tests for InformationPanel — each layer's before and after text, selection, Enter, and the disabled cases.
 extends GutTest
 
-const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
 
 const AREA := 7
 const HOT_TILE := Vector2i(12, 5)
@@ -23,7 +23,7 @@ func _registries() -> Dictionary:
 	for c: Dictionary in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var seg: Dictionary = {}
-	for s: Dictionary in _load_json("res://data/segments.json")["segments"]:
+	for s: Dictionary in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		seg[s["id"]] = s
 	return { "tiles": treg, "species": sreg, "infrastructure": ireg, "segments": seg,
 		"biome_groups": _load_json("res://data/biome_groups.json") }
@@ -32,7 +32,7 @@ func before_each() -> void:
 	TextScale.set_step(0)
 	_sim = Simulation.new()
 	autofree(_sim)
-	_sim.load_world(AREA, _registries(), 42, LEGACY_WORLD)
+	_sim.load_world(AREA, _registries(), 42, MECHANICS_WORLD)
 	_panel = InformationPanel.new()
 	autofree(_panel)
 	_panel.setup(_sim.information, _sim.economy, AREA)

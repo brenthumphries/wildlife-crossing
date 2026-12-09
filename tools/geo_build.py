@@ -20,11 +20,14 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-import numpy as np
-import rasterio
-from pyproj import CRS, Transformer
-from rasterio.merge import merge
-from rasterio.windows import from_bounds
+try:
+    import numpy as np
+    import rasterio
+    from pyproj import CRS, Transformer
+    from rasterio.merge import merge
+    from rasterio.windows import from_bounds
+except ImportError:  # pragma: no cover - the geo venv has these; the pure helpers
+    np = rasterio = None   # (reference checks, segment derivation) still import for tests
 
 REPO = Path(__file__).resolve().parent.parent
 WORLD_DIR = REPO / "game" / "data" / "world"
@@ -499,6 +502,8 @@ def build_window(sub_id, lat, lon, note, override=None):
 AXIAL_DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1))
 SEGMENT_HALF_LENGTH = 4      # hexes of highway or river either side of a site's centre
 SITE_SEARCH_RADIUS = 4       # how far (hexes) a site may snap to reach its hazard line
+MIN_JOINED_REGION = 40       # each side a span joins must be a habitat region this big
+                             # (Bow Valley's floor between Highway 1 and the Bow is 46)
 
 
 def axial_distance(a, b):
@@ -568,19 +573,57 @@ def _ring_sides(tiles, core, segment, habitat):
     return sides
 
 
+def habitat_regions(tiles, habitat):
+    """Label every habitat hex with its connected habitat region; returns
+    ({coord: label}, {label: size}). Hazards and barriers separate regions."""
+    label, size = {}, {}
+    for start, t in tiles.items():
+        if t not in habitat or start in label:
+            continue
+        n = len(size)
+        label[start] = n
+        stack, count = [start], 0
+        while stack:
+            cur = stack.pop()
+            count += 1
+            for dq, dr in AXIAL_DIRS:
+                nb = (cur[0] + dq, cur[1] + dr)
+                if nb not in label and tiles.get(nb) in habitat:
+                    label[nb] = n
+                    stack.append(nb)
+        size[n] = count
+    return label, size
+
+
+def _join_score(tiles, core, segment, habitat, label, size):
+    """Size of the smaller of the two largest distinct habitat regions that a
+    span over `core` would join (0 when it reaches fewer than two)."""
+    regions = set()
+    for side in _ring_sides(tiles, core, segment, habitat):
+        regions.update(label[p] for p in side if p in label)
+    sizes = sorted((size[r] for r in regions), reverse=True)
+    return sizes[1] if len(sizes) >= 2 else 0
+
+
 def derive_segments(tiles, sites, habitat, used=None):
     """Cut one segment per site out of the hazard line it names.
 
     A site gives an `anchor` (axial hex of its real or inferred position) and a
-    `hazard_type` (road or river). The segment's centre is the nearest hex of that
-    hazard, within SITE_SEARCH_RADIUS, where a one-hex crossing would have habitat
-    on both sides (ADR 0016's two-sided core). Its tiles are that hazard's hexes
-    reachable from the centre within SEGMENT_HALF_LENGTH steps along the line,
-    never shared with an earlier segment. Returns (segments, problems)."""
+    `hazard_type` (road or river). Candidate centres are that hazard's hexes
+    within the site's search radius. A centre qualifies when a span over it,
+    alone or together with one adjacent hex of a `span_through` hazard (say the
+    river hugging the highway), would join two habitat regions each of at least
+    MIN_JOINED_REGION hexes: ADR 0016's two-sided core, with sides worth joining.
+    The nearest qualifying centre wins (ties: the larger join). The segment is
+    the hazard line within SEGMENT_HALF_LENGTH steps of the centre, plus, when
+    the span needs it, the `span_through` hexes along that stretch. Segments
+    never share tiles. Returns (segments, problems)."""
     used = set() if used is None else set(used)
+    label, size = habitat_regions(tiles, habitat)
     segments, problems = [], []
     for site in sites:
         hz = site["hazard_type"]
+        through = set(site.get("span_through", []))
         anchor = site["anchor"]
         if anchor is None:
             problems.append(f"{site['id']}: outside the window")
@@ -588,17 +631,30 @@ def derive_segments(tiles, sites, habitat, used=None):
         radius = site.get("search_radius", SITE_SEARCH_RADIUS)
         line = [c for c, t in tiles.items() if t == hz and c not in used
                 and axial_distance(c, anchor) <= radius]
-        line.sort(key=lambda c: (axial_distance(c, anchor), c))
-        chosen = None
+        best = None
         for centre in line:
             chain = _chain(tiles, centre, hz, used)
-            if len(_ring_sides(tiles, [centre], chain, habitat)) >= 2:
-                chosen = (centre, chain)
-                break
-        if chosen is None:
-            problems.append(f"{site['id']}: no {hz} hex within {radius} with habitat on both sides")
+            options = [((centre,), chain)]
+            if through:
+                extra = {(c[0] + dq, c[1] + dr) for c in chain for dq, dr in AXIAL_DIRS
+                         if tiles.get((c[0] + dq, c[1] + dr)) in through
+                         and (c[0] + dq, c[1] + dr) not in used}
+                for dq, dr in AXIAL_DIRS:
+                    nb = (centre[0] + dq, centre[1] + dr)
+                    if nb in extra:
+                        options.append(((centre, nb), chain | extra))
+            for core, seg_tiles in options:
+                score = _join_score(tiles, core, seg_tiles, habitat, label, size)
+                if score < MIN_JOINED_REGION:
+                    continue
+                key = (axial_distance(centre, anchor), len(core), -score, centre)
+                if best is None or key < best[0]:
+                    best = (key, centre, core, seg_tiles, score)
+        if best is None:
+            problems.append(f"{site['id']}: no {hz} hex within {radius} joins two habitat "
+                            f"regions of {MIN_JOINED_REGION}+ hexes")
             continue
-        centre, chain = chosen
+        _, centre, core, chain, score = best
         used.update(chain)
         surround = sorted({(c[0] + dq, c[1] + dr) for c in chain for dq, dr in AXIAL_DIRS
                            if (c[0] + dq, c[1] + dr) in tiles
@@ -609,7 +665,9 @@ def derive_segments(tiles, sites, habitat, used=None):
                "surround_tiles": [list(c) for c in surround],
                "hazard_type": hz, "connectivity_note": site["connectivity_note"],
                "site_basis": site["site_basis"], "site_source": site["site_source"],
-               "site_centre": list(centre), "site_snap_hexes": axial_distance(centre, anchor)}
+               "site_centre": list(centre), "site_span": [list(c) for c in core],
+               "site_snap_hexes": axial_distance(centre, anchor),
+               "site_joins_hexes": score}
         segments.append(seg)
     return segments, problems
 
@@ -748,15 +806,14 @@ def main():
             sites = [dict(st, sub_area_id=sub_id, anchor=anchor_of(win, st["lat"], st["lon"]))
                      for st in override.get("crossing_sites", [])]
             sites = [{k: v for k, v in st.items() if k not in ("lat", "lon")} for st in sites]
-            for st in sites:
-                st.pop("search_radius", None) if st.get("search_radius") is None else None
             segments, problems = derive_segments(tiles, sites, habitat_tiles())
             for prob in problems:
                 print(f"    FAIL segment {prob}", file=sys.stderr)
             failed |= bool(problems)
             for seg in segments:
-                print(f"    segment {seg['id']}: {len(seg['tiles'])} tiles, centre {seg['site_centre']}"
-                      f" (snapped {seg['site_snap_hexes']} hexes, {seg['site_basis']})", file=sys.stderr)
+                print(f"    segment {seg['id']}: {len(seg['tiles'])} tiles, span {seg['site_span']}"
+                      f" (snapped {seg['site_snap_hexes']} hexes, joins {seg['site_joins_hexes']}+ hexes,"
+                      f" {seg['site_basis']})", file=sys.stderr)
             marks = [tuple(r["anchor"]) for r in refs if r["anchor"] is not None]
             report[sub_id] = {"references": checks, "segments": segments, "problems": problems}
             if not args.no_write and not problems:

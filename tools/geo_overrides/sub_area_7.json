@@ -121,13 +121,29 @@
   "crossing_sites": [
     {
       "id": "s7_trans_canada_bow_a",
+      "label": "Trans-Canada Hwy, Castle Junction to Lake Louise",
+      "hazard_type": "road",
+      "lat": 51.32,
+      "lon": -116.006,
+      "site_basis": "inferred",
+      "site_source": "Two 60 m overpasses were built on the Castle Junction to Moraine Creek twinning (McElhanney project page; Parks Canada counts six overpasses in Banff). Exact position not published in sources read; placed one third of the way along. Keeps the id the tutorial and v0.2.0 used for Bow Valley's first segment.",
+      "connectivity_note": "Joins the forest of the upper Bow Valley's two slopes, the main travel route for wolves between Castle and Lake Louise.",
+      "span_through": [
+        "river"
+      ]
+    },
+    {
+      "id": "s7_trans_canada_wolverine",
       "label": "Trans-Canada Hwy, west of the Sunshine turnoff",
       "hazard_type": "road",
       "lat": 51.163,
       "lon": -115.735,
       "site_basis": "real",
       "site_source": "Wolverine overpass, described as just west of the Sunshine turnoff (Rocky Mountain Outlook, rmoutlook.com/local-news/wily-wolverine-crosses-trans-canada-highway-1562181). Position approximate.",
-      "connectivity_note": "The valley-floor forest on either side of the highway is one range for grizzly and wolf; a span here joins it."
+      "connectivity_note": "Joins the south slopes to the valley floor between the highway and the Bow; the river is still in the way north.",
+      "span_through": [
+        "river"
+      ]
     },
     {
       "id": "s7_trans_canada_redearth",
@@ -137,17 +153,10 @@
       "lon": -115.82,
       "site_basis": "real",
       "site_source": "Redearth (Red Earth) wildlife overpass, Banff (National Geographic). Position inferred from the creek it is named for.",
-      "connectivity_note": "Links the Redearth Creek valley to the Bow Valley floor across the highway."
-    },
-    {
-      "id": "s7_trans_canada_castle_ll_a",
-      "label": "Trans-Canada Hwy, Castle Junction to Lake Louise, east",
-      "hazard_type": "road",
-      "lat": 51.32,
-      "lon": -116.006,
-      "site_basis": "inferred",
-      "site_source": "Two 60 m overpasses were built on the Castle Junction to Moraine Creek twinning (McElhanney project page; Parks Canada counts six overpasses in Banff). Exact position not published in sources read; placed one third of the way along.",
-      "connectivity_note": "Joins the forest of the upper Bow Valley's two slopes, the main travel route for wolves between Castle and Lake Louise."
+      "connectivity_note": "Links the Redearth Creek side to the valley floor between the highway and the Bow.",
+      "span_through": [
+        "river"
+      ]
     },
     {
       "id": "s7_trans_canada_castle_ll_b",
@@ -156,8 +165,11 @@
       "lat": 51.375,
       "lon": -116.094,
       "site_basis": "inferred",
-      "site_source": "As for castle_ll_a: second of the two Castle Junction to Moraine Creek overpasses; placed two thirds of the way along.",
-      "connectivity_note": "Joins the forest on either side of the highway below Lake Louise."
+      "site_source": "As for s7_trans_canada_bow_a: second of the two Castle Junction to Moraine Creek overpasses; placed two thirds of the way along.",
+      "connectivity_note": "Joins the forest on either side of the highway below Lake Louise.",
+      "span_through": [
+        "river"
+      ]
     },
     {
       "id": "s7_hwy93s_vermilion",
@@ -167,7 +179,10 @@
       "lon": -116.01,
       "site_basis": "inferred",
       "site_source": "Parks Canada's Highway 93 South wildlife crossings project (parks.canada.ca/pn-np/bc/kootenay/info/passage-93s-crossing) works this highway; this site on the Banff side of the pass is inferred.",
-      "connectivity_note": "Reconnects the forest either side of Highway 93 South between the Bow Valley and the pass."
+      "connectivity_note": "Reconnects the forest either side of Highway 93 South between the Bow Valley and the pass.",
+      "span_through": [
+        "river"
+      ]
     },
     {
       "id": "s7_trans_canada_canmore",
@@ -178,7 +193,22 @@
       "search_radius": 8,
       "site_basis": "inferred",
       "site_source": "The highway outside the park is the Bow Valley's least mitigated stretch (Y2Y, Safer Bow Valley: y2y.net/work/hot-projects/safer-bow-valley/). Site inferred.",
-      "connectivity_note": "Lets animals move along the valley around Canmore instead of through it."
+      "connectivity_note": "Lets animals move along the valley around Canmore instead of through it.",
+      "span_through": [
+        "river"
+      ]
+    },
+    {
+      "id": "s7_bow_river_castle",
+      "label": "Bow River below Castle Mountain",
+      "hazard_type": "river",
+      "lat": 51.215,
+      "lon": -115.82,
+      "search_radius": 6,
+      "span_through": [],
+      "site_basis": "inferred",
+      "site_source": "Site inferred: between Banff and Castle Junction the Bow separates the valley floor south of it from the north slopes.",
+      "connectivity_note": "Joins the valley floor to the north slopes. With an overpass on the highway, the valley is crossed end to end."
     }
   ]
 }

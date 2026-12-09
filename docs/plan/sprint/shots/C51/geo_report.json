@@ -1,0 +1,1126 @@
+{
+  "7": {
+    "references": [
+      {
+        "label": "Highway 1 at the Banff (Mount Norquay) interchange",
+        "tile": "road",
+        "anchor": [
+          57,
+          36
+        ],
+        "nearest_hexes": 0,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Highway 1 at Castle Junction",
+        "tile": "road",
+        "anchor": [
+          38,
+          27
+        ],
+        "nearest_hexes": 0,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Highway 1 at Lake Louise",
+        "tile": "road",
+        "anchor": [
+          31,
+          5
+        ],
+        "nearest_hexes": 0,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Highway 1 at Canmore",
+        "tile": "road",
+        "anchor": [
+          66,
+          48
+        ],
+        "nearest_hexes": 0,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Railway at Banff station",
+        "tile": "railway",
+        "anchor": [
+          57,
+          37
+        ],
+        "nearest_hexes": 0,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Railway at Lake Louise station",
+        "tile": "railway",
+        "anchor": [
+          31,
+          6
+        ],
+        "nearest_hexes": 1,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Railway at Canmore",
+        "tile": "railway",
+        "anchor": [
+          66,
+          49
+        ],
+        "nearest_hexes": 3,
+        "tolerance_hexes": 3,
+        "ok": true
+      },
+      {
+        "label": "Bow River at Bow Falls, Banff",
+        "tile": "river",
+        "anchor": [
+          57,
+          39
+        ],
+        "nearest_hexes": 3,
+        "tolerance_hexes": 3,
+        "ok": true
+      },
+      {
+        "label": "Bow River at Castle Junction",
+        "tile": "river",
+        "anchor": [
+          39,
+          26
+        ],
+        "nearest_hexes": 2,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Bow River at Lake Louise",
+        "tile": "river",
+        "anchor": [
+          31,
+          6
+        ],
+        "nearest_hexes": 2,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Bow River at Canmore",
+        "tile": "river",
+        "anchor": [
+          67,
+          49
+        ],
+        "nearest_hexes": 1,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Banff",
+        "tile": "urban",
+        "anchor": [
+          57,
+          38
+        ],
+        "nearest_hexes": 0,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Canmore",
+        "tile": "urban",
+        "anchor": [
+          67,
+          49
+        ],
+        "nearest_hexes": 1,
+        "tolerance_hexes": 2,
+        "ok": true
+      },
+      {
+        "label": "Lake Louise",
+        "tile": "urban",
+        "anchor": [
+          31,
+          6
+        ],
+        "nearest_hexes": 1,
+        "tolerance_hexes": 2,
+        "ok": true
+      }
+    ],
+    "segments": [
+      {
+        "id": "s7_trans_canada_bow_a",
+        "sub_area_id": 7,
+        "label": "Trans-Canada Hwy, Castle Junction to Lake Louise",
+        "tiles": [
+          [
+            35,
+            17
+          ],
+          [
+            35,
+            18
+          ],
+          [
+            35,
+            19
+          ],
+          [
+            35,
+            20
+          ],
+          [
+            36,
+            19
+          ],
+          [
+            36,
+            20
+          ],
+          [
+            36,
+            21
+          ],
+          [
+            36,
+            22
+          ],
+          [
+            37,
+            22
+          ],
+          [
+            37,
+            23
+          ]
+        ],
+        "surround_tiles": [
+          [
+            34,
+            18
+          ],
+          [
+            34,
+            19
+          ],
+          [
+            34,
+            20
+          ],
+          [
+            34,
+            21
+          ],
+          [
+            35,
+            21
+          ],
+          [
+            35,
+            22
+          ],
+          [
+            35,
+            23
+          ],
+          [
+            36,
+            23
+          ],
+          [
+            37,
+            18
+          ],
+          [
+            37,
+            19
+          ],
+          [
+            37,
+            21
+          ],
+          [
+            38,
+            22
+          ],
+          [
+            38,
+            23
+          ]
+        ],
+        "hazard_type": "road",
+        "connectivity_note": "Joins the forest of the upper Bow Valley's two slopes, the main travel route for wolves between Castle and Lake Louise.",
+        "site_basis": "inferred",
+        "site_source": "Two 60 m overpasses were built on the Castle Junction to Moraine Creek twinning (McElhanney project page; Parks Canada counts six overpasses in Banff). Exact position not published in sources read; placed one third of the way along. Keeps the id the tutorial and v0.2.0 used for Bow Valley's first segment.",
+        "site_centre": [
+          36,
+          20
+        ],
+        "site_span": [
+          [
+            36,
+            20
+          ]
+        ],
+        "site_snap_hexes": 1,
+        "site_joins_hexes": 697
+      },
+      {
+        "id": "s7_trans_canada_wolverine",
+        "sub_area_id": 7,
+        "label": "Trans-Canada Hwy, west of the Sunshine turnoff",
+        "tiles": [
+          [
+            44,
+            34
+          ],
+          [
+            44,
+            35
+          ],
+          [
+            44,
+            36
+          ],
+          [
+            45,
+            36
+          ],
+          [
+            45,
+            37
+          ],
+          [
+            46,
+            37
+          ],
+          [
+            46,
+            38
+          ],
+          [
+            47,
+            38
+          ],
+          [
+            48,
+            38
+          ]
+        ],
+        "surround_tiles": [
+          [
+            43,
+            35
+          ],
+          [
+            43,
+            36
+          ],
+          [
+            43,
+            37
+          ],
+          [
+            44,
+            33
+          ],
+          [
+            44,
+            37
+          ],
+          [
+            44,
+            38
+          ],
+          [
+            45,
+            33
+          ],
+          [
+            45,
+            34
+          ],
+          [
+            45,
+            35
+          ],
+          [
+            45,
+            38
+          ],
+          [
+            45,
+            39
+          ],
+          [
+            46,
+            35
+          ],
+          [
+            46,
+            36
+          ],
+          [
+            46,
+            39
+          ],
+          [
+            47,
+            37
+          ],
+          [
+            47,
+            39
+          ],
+          [
+            49,
+            38
+          ]
+        ],
+        "hazard_type": "road",
+        "connectivity_note": "Joins the south slopes to the valley floor between the highway and the Bow; the river is still in the way north.",
+        "site_basis": "real",
+        "site_source": "Wolverine overpass, described as just west of the Sunshine turnoff (Rocky Mountain Outlook, rmoutlook.com/local-news/wily-wolverine-crosses-trans-canada-highway-1562181). Position approximate.",
+        "site_centre": [
+          45,
+          37
+        ],
+        "site_span": [
+          [
+            45,
+            37
+          ]
+        ],
+        "site_snap_hexes": 2,
+        "site_joins_hexes": 46
+      },
+      {
+        "id": "s7_trans_canada_redearth",
+        "sub_area_id": 7,
+        "label": "Trans-Canada Hwy at Redearth Creek",
+        "tiles": [
+          [
+            40,
+            31
+          ],
+          [
+            41,
+            31
+          ],
+          [
+            41,
+            32
+          ],
+          [
+            42,
+            32
+          ],
+          [
+            42,
+            33
+          ],
+          [
+            43,
+            33
+          ],
+          [
+            43,
+            34
+          ]
+        ],
+        "surround_tiles": [
+          [
+            39,
+            31
+          ],
+          [
+            39,
+            32
+          ],
+          [
+            40,
+            32
+          ],
+          [
+            40,
+            33
+          ],
+          [
+            41,
+            30
+          ],
+          [
+            41,
+            33
+          ],
+          [
+            41,
+            34
+          ],
+          [
+            42,
+            30
+          ],
+          [
+            42,
+            31
+          ],
+          [
+            42,
+            34
+          ],
+          [
+            42,
+            35
+          ],
+          [
+            43,
+            31
+          ],
+          [
+            43,
+            32
+          ],
+          [
+            43,
+            35
+          ],
+          [
+            44,
+            32
+          ],
+          [
+            44,
+            33
+          ]
+        ],
+        "hazard_type": "road",
+        "connectivity_note": "Links the Redearth Creek side to the valley floor between the highway and the Bow.",
+        "site_basis": "real",
+        "site_source": "Redearth (Red Earth) wildlife overpass, Banff (National Geographic). Position inferred from the creek it is named for.",
+        "site_centre": [
+          42,
+          33
+        ],
+        "site_span": [
+          [
+            42,
+            33
+          ]
+        ],
+        "site_snap_hexes": 1,
+        "site_joins_hexes": 46
+      },
+      {
+        "id": "s7_trans_canada_castle_ll_b",
+        "sub_area_id": 7,
+        "label": "Trans-Canada Hwy, Castle Junction to Lake Louise, west",
+        "tiles": [
+          [
+            33,
+            9
+          ],
+          [
+            33,
+            10
+          ],
+          [
+            33,
+            11
+          ],
+          [
+            33,
+            12
+          ],
+          [
+            33,
+            13
+          ],
+          [
+            33,
+            14
+          ],
+          [
+            34,
+            14
+          ],
+          [
+            34,
+            15
+          ],
+          [
+            34,
+            16
+          ]
+        ],
+        "surround_tiles": [
+          [
+            32,
+            10
+          ],
+          [
+            32,
+            11
+          ],
+          [
+            32,
+            12
+          ],
+          [
+            32,
+            13
+          ],
+          [
+            32,
+            14
+          ],
+          [
+            32,
+            15
+          ],
+          [
+            33,
+            15
+          ],
+          [
+            33,
+            16
+          ],
+          [
+            33,
+            17
+          ],
+          [
+            34,
+            8
+          ],
+          [
+            34,
+            9
+          ],
+          [
+            34,
+            10
+          ],
+          [
+            34,
+            11
+          ],
+          [
+            34,
+            12
+          ],
+          [
+            35,
+            13
+          ],
+          [
+            35,
+            14
+          ]
+        ],
+        "hazard_type": "road",
+        "connectivity_note": "Joins the forest on either side of the highway below Lake Louise.",
+        "site_basis": "inferred",
+        "site_source": "As for s7_trans_canada_bow_a: second of the two Castle Junction to Moraine Creek overpasses; placed two thirds of the way along.",
+        "site_centre": [
+          33,
+          13
+        ],
+        "site_span": [
+          [
+            33,
+            13
+          ]
+        ],
+        "site_snap_hexes": 0,
+        "site_joins_hexes": 697
+      },
+      {
+        "id": "s7_hwy93s_vermilion",
+        "sub_area_id": 7,
+        "label": "Highway 93 South, below Vermilion Pass",
+        "tiles": [
+          [
+            26,
+            32
+          ],
+          [
+            26,
+            33
+          ],
+          [
+            27,
+            32
+          ],
+          [
+            28,
+            31
+          ],
+          [
+            29,
+            31
+          ],
+          [
+            30,
+            30
+          ],
+          [
+            31,
+            29
+          ],
+          [
+            32,
+            28
+          ],
+          [
+            32,
+            29
+          ],
+          [
+            33,
+            27
+          ],
+          [
+            34,
+            26
+          ]
+        ],
+        "surround_tiles": [
+          [
+            25,
+            32
+          ],
+          [
+            25,
+            34
+          ],
+          [
+            26,
+            31
+          ],
+          [
+            26,
+            34
+          ],
+          [
+            27,
+            31
+          ],
+          [
+            27,
+            33
+          ],
+          [
+            28,
+            30
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            29,
+            30
+          ],
+          [
+            29,
+            32
+          ],
+          [
+            30,
+            29
+          ],
+          [
+            30,
+            31
+          ],
+          [
+            31,
+            28
+          ],
+          [
+            31,
+            30
+          ],
+          [
+            32,
+            27
+          ],
+          [
+            32,
+            30
+          ],
+          [
+            33,
+            26
+          ],
+          [
+            33,
+            28
+          ],
+          [
+            33,
+            29
+          ],
+          [
+            34,
+            25
+          ],
+          [
+            34,
+            27
+          ],
+          [
+            35,
+            26
+          ]
+        ],
+        "hazard_type": "road",
+        "connectivity_note": "Reconnects the forest either side of Highway 93 South between the Bow Valley and the pass.",
+        "site_basis": "inferred",
+        "site_source": "Parks Canada's Highway 93 South wildlife crossings project (parks.canada.ca/pn-np/bc/kootenay/info/passage-93s-crossing) works this highway; this site on the Banff side of the pass is inferred.",
+        "site_centre": [
+          30,
+          30
+        ],
+        "site_span": [
+          [
+            30,
+            30
+          ]
+        ],
+        "site_snap_hexes": 0,
+        "site_joins_hexes": 697
+      },
+      {
+        "id": "s7_trans_canada_canmore",
+        "sub_area_id": 7,
+        "label": "Trans-Canada Hwy between the park gate and Canmore",
+        "tiles": [
+          [
+            65,
+            42
+          ],
+          [
+            65,
+            43
+          ],
+          [
+            65,
+            44
+          ],
+          [
+            66,
+            41
+          ],
+          [
+            66,
+            42
+          ],
+          [
+            66,
+            43
+          ],
+          [
+            66,
+            44
+          ],
+          [
+            66,
+            45
+          ],
+          [
+            66,
+            46
+          ],
+          [
+            66,
+            47
+          ],
+          [
+            66,
+            48
+          ],
+          [
+            66,
+            49
+          ],
+          [
+            67,
+            43
+          ],
+          [
+            67,
+            44
+          ],
+          [
+            67,
+            45
+          ],
+          [
+            67,
+            46
+          ],
+          [
+            67,
+            47
+          ],
+          [
+            67,
+            48
+          ],
+          [
+            68,
+            47
+          ],
+          [
+            68,
+            48
+          ]
+        ],
+        "surround_tiles": [
+          [
+            64,
+            42
+          ],
+          [
+            64,
+            43
+          ],
+          [
+            64,
+            44
+          ],
+          [
+            64,
+            45
+          ],
+          [
+            65,
+            45
+          ],
+          [
+            65,
+            46
+          ],
+          [
+            65,
+            47
+          ],
+          [
+            65,
+            48
+          ],
+          [
+            65,
+            49
+          ],
+          [
+            68,
+            42
+          ],
+          [
+            68,
+            43
+          ],
+          [
+            68,
+            44
+          ],
+          [
+            68,
+            45
+          ],
+          [
+            68,
+            46
+          ],
+          [
+            69,
+            46
+          ],
+          [
+            69,
+            47
+          ],
+          [
+            69,
+            48
+          ]
+        ],
+        "hazard_type": "road",
+        "connectivity_note": "Lets animals move along the valley around Canmore instead of through it.",
+        "site_basis": "inferred",
+        "site_source": "The highway outside the park is the Bow Valley's least mitigated stretch (Y2Y, Safer Bow Valley: y2y.net/work/hot-projects/safer-bow-valley/). Site inferred.",
+        "site_centre": [
+          66,
+          45
+        ],
+        "site_span": [
+          [
+            66,
+            45
+          ],
+          [
+            67,
+            45
+          ]
+        ],
+        "site_snap_hexes": 1,
+        "site_joins_hexes": 1015
+      },
+      {
+        "id": "s7_bow_river_castle",
+        "sub_area_id": 7,
+        "label": "Bow River below Castle Mountain",
+        "tiles": [
+          [
+            44,
+            27
+          ],
+          [
+            45,
+            27
+          ],
+          [
+            46,
+            27
+          ],
+          [
+            46,
+            28
+          ],
+          [
+            46,
+            29
+          ],
+          [
+            46,
+            30
+          ],
+          [
+            46,
+            31
+          ],
+          [
+            46,
+            32
+          ],
+          [
+            46,
+            33
+          ]
+        ],
+        "surround_tiles": [
+          [
+            43,
+            27
+          ],
+          [
+            43,
+            28
+          ],
+          [
+            44,
+            28
+          ],
+          [
+            45,
+            26
+          ],
+          [
+            45,
+            28
+          ],
+          [
+            45,
+            29
+          ],
+          [
+            45,
+            30
+          ],
+          [
+            45,
+            31
+          ],
+          [
+            45,
+            32
+          ],
+          [
+            45,
+            33
+          ],
+          [
+            45,
+            34
+          ],
+          [
+            46,
+            26
+          ],
+          [
+            46,
+            34
+          ],
+          [
+            47,
+            26
+          ],
+          [
+            47,
+            27
+          ],
+          [
+            47,
+            28
+          ],
+          [
+            47,
+            29
+          ],
+          [
+            47,
+            30
+          ],
+          [
+            47,
+            31
+          ],
+          [
+            47,
+            32
+          ]
+        ],
+        "hazard_type": "river",
+        "connectivity_note": "Joins the valley floor to the north slopes. With an overpass on the highway, the valley is crossed end to end.",
+        "site_basis": "inferred",
+        "site_source": "Site inferred: between Banff and Castle Junction the Bow separates the valley floor south of it from the north slopes.",
+        "site_centre": [
+          46,
+          29
+        ],
+        "site_span": [
+          [
+            46,
+            29
+          ]
+        ],
+        "site_snap_hexes": 4,
+        "site_joins_hexes": 46
+      }
+    ],
+    "problems": []
+  }
+}

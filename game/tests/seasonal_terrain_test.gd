@@ -3,7 +3,7 @@
 ## patches, population records and crossings stay as they are all year.
 extends GutTest
 
-const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
 
 const RIVER_MORTALITY := 0.5
 ## Sub-area 1's Snake River segment and ADR 0016's single-tile valid core on it.
@@ -146,7 +146,7 @@ func _registries() -> Dictionary:
 	for c: Dictionary in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var seg: Dictionary = {}
-	for s: Dictionary in _load_json("res://data/segments.json")["segments"]:
+	for s: Dictionary in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		seg[s["id"]] = s
 	return { "tiles": treg, "species": sreg, "infrastructure": ireg, "segments": seg,
 		"biome_groups": _load_json("res://data/biome_groups.json") }
@@ -154,7 +154,7 @@ func _registries() -> Dictionary:
 func _river_sim() -> Simulation:
 	var sim := Simulation.new()
 	autofree(sim)
-	sim.load_world(RIVER_AREA, _registries(), 42, LEGACY_WORLD)
+	sim.load_world(RIVER_AREA, _registries(), 42, MECHANICS_WORLD)
 	return sim
 
 ## A Simulation on the river sub-area, restored to day 0 of `season`.
@@ -163,7 +163,7 @@ func _sim_in(season: String) -> Simulation:
 	state["clock"] = { "year": 1, "season": season, "day_of_season": 0 }
 	var sim := Simulation.new()
 	autofree(sim)
-	sim.restore_state(state, _registries(), 42, LEGACY_WORLD)
+	sim.restore_state(state, _registries(), 42, MECHANICS_WORLD)
 	return sim
 
 func _population_snapshot(sim: Simulation) -> Dictionary:
