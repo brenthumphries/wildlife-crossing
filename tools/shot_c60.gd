@@ -33,9 +33,14 @@ func _run() -> void:
 	main.sim.time.set_speed(0.0)
 	var species: Array = SpeciesRegistry_ids(main)
 	var coords: Array = main.sim.world.all_coords()
-	var origin: Vector2i = coords[coords.size() / 2]
+	var start: Vector3 = rig.pivot
+	var origin: Vector2i = coords[0]
+	for c: Vector2i in coords:
+		if WorldView3D.tile_centre(c).distance_squared_to(start) < WorldView3D.tile_centre(origin).distance_squared_to(start):
+			origin = c
+	origin += Vector2i(2, 6)
 	main.sim.agents = _lineup(species, origin)
-	rig.set_pivot(WorldView3D.tile_centre(origin + Vector2i(SPECIES_COUNT * ROW_SPACING / 2 - 1, 0)))
+	rig.set_pivot(WorldView3D.tile_centre(origin + Vector2i(SPECIES_COUNT * ROW_SPACING / 2 - 1, 1)))
 	rig.set_distance(CLOSE_DISTANCE * 1.8)
 	rig.set_pitch(55.0)
 	rig.set_yaw(0.0)
