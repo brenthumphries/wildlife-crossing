@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T03:15-06:00. 8 blocked, 7 done, 12 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T03:55-06:00. 8 blocked, 8 done, 11 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -19,7 +19,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T03:15-06:00. 8 blocked, 7 d
 | C53 Build the 3D renderer, orbit camera and ray picking behind a launch flag | 3d | 1 | done | #157 |  |
 | C45 Add the touch input layer: tap, long-press, drag and pinch, with a path for every hover fact | mobile | 1 | blocked |  | attempt cap reached without a result |
 | C54 Raise the 3D terrain by elevation: skirts, picking on slopes, framing | 3d | 1 | done | #159 |  |
-| C51 Re-fit Bow Valley's gameplay to its real geography | map | 1 | open |  |  |
+| C51 Re-fit Bow Valley's gameplay to its real geography | map | 1 | done | #160 |  |
 | C57 Blender pilot: asset rules, export pipeline, three terrain tiles and the forest overpass | art | 2 | open |  |  |
 | C46 Fit the HUD and panels to phone screens: safe areas, landscape lock, 44 pt targets, on-screen shortcuts | mobile | 1 | blocked |  | dependency C45 is blocked |
 | C47 Save on app pause and background, and resume exactly | mobile | 1 | open |  |  |
