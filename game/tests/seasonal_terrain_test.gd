@@ -3,6 +3,8 @@
 ## patches, population records and crossings stay as they are all year.
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 const RIVER_MORTALITY := 0.5
 ## Sub-area 1's Snake River segment and ADR 0016's single-tile valid core on it.
 const RIVER_AREA := 1
@@ -152,7 +154,7 @@ func _registries() -> Dictionary:
 func _river_sim() -> Simulation:
 	var sim := Simulation.new()
 	autofree(sim)
-	sim.load_world(RIVER_AREA, _registries(), 42)
+	sim.load_world(RIVER_AREA, _registries(), 42, LEGACY_WORLD)
 	return sim
 
 ## A Simulation on the river sub-area, restored to day 0 of `season`.
@@ -161,7 +163,7 @@ func _sim_in(season: String) -> Simulation:
 	state["clock"] = { "year": 1, "season": season, "day_of_season": 0 }
 	var sim := Simulation.new()
 	autofree(sim)
-	sim.restore_state(state, _registries(), 42)
+	sim.restore_state(state, _registries(), 42, LEGACY_WORLD)
 	return sim
 
 func _population_snapshot(sim: Simulation) -> Dictionary:

@@ -3,6 +3,8 @@
 ## rises to Good when a crossing adds a safe link.
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 var _world: WorldData
 var _graph: ConnectivityGraph
 var _habitat: HabitatManager
@@ -18,7 +20,7 @@ func before_each() -> void:
 		treg[t["id"]] = t
 	var bg: Dictionary = _load_json("res://data/biome_groups.json")
 	_world = WorldData.new()
-	_world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_7.json"), treg)
+	_world.load_from_dict(WorldData.parse_file(LEGACY_WORLD + "sub_area_7.json"), treg)
 	_graph = ConnectivityGraph.new()
 	_graph.build(_world, bg)
 	_habitat = HabitatManager.new()

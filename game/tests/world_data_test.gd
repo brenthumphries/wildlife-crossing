@@ -1,6 +1,8 @@
 ## Tests for WorldData grid building and queries (ADR 0006, data-schemas §12).
 extends GutTest
 
+const LEGACY_WORLD := "res://tests/fixtures/legacy_world/"  # hand-authored maps; C51 re-fits Bow Valley to the real one
+
 var _tiles := {
 	"forest": { "is_impassable": false, "is_hazardous": false, "biome": "forest" },
 	"alpine_meadow": { "is_impassable": false, "is_hazardous": false, "biome": "alpine" },
@@ -47,7 +49,7 @@ func test_neighbors_in_bounds() -> void:
 	assert_eq(wd.neighbors_in_bounds(Vector2i(1, 1)).size(), 6, "interior cell has all six")
 
 func test_loads_real_tutorial_map() -> void:
-	var map := WorldData.parse_file("res://data/world/sub_area_7.json")
+	var map := WorldData.parse_file(LEGACY_WORLD + "sub_area_7.json")
 	assert_false(map.is_empty(), "sub_area_7.json parses")
 	var wd := WorldData.new()
 	wd.load_from_dict(map, _tiles)
