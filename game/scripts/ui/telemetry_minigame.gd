@@ -68,6 +68,14 @@ const TITLE_TEXT := "Signal Chase — radio telemetry"
 const INTRO_TEXT := "A gray wolf wears a VHF collar somewhere in this valley. " \
 		+ "From each of three listening stations, swing the Yagi until the " \
 		+ "meter peaks and commit a bearing. Three bearings make a fix."
+const TOUCH_ACTIONS: Array = [
+	["turn_left", "◀ Turn"], ["turn_right", "Turn ▶"],
+	["fine_left", "◀ ½°"], ["fine_right", "½° ▶"],
+	["commit", "Lock bearing"], ["new_field", "New field"], ["close", "Close"],
+]
+const TOUCH_PER_ROW := 4
+## Panel margin on a phone, in logical px: the safe-area inset is added to it.
+const PHONE_MARGIN := 16.0
 const CONTROLS_TEXT := "A/D or ←/→ rotate (hold to speed up) · Shift for 0.5° steps · " \
 		+ "Enter/Space commit bearing · R new wolf · Esc close"
 const BAND_HEADLINES := {
@@ -124,6 +132,11 @@ var _station_label: Label
 var _meter_label: Label
 var _result_label: Label
 var _controls_label: Label
+var _margin: MarginContainer
+var _touch_rows: VBoxContainer
+var _touch_buttons: Dictionary = {}   # action name -> Button
+## Held-turn buttons set this to -1 or +1 (the touch twin of holding A or D).
+var _touch_direction := 0.0
 
 # --- lifecycle -----------------------------------------------------------------------------
 
@@ -140,6 +153,8 @@ func _ready() -> void:
 func apply_text_scale() -> void:
 	for label: Label in _label_bases:
 		label.add_theme_font_size_override("font_size", TextScale.size(_label_bases[label]))
+	for button: Button in _touch_buttons.values():
+		button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
 	_meter_area.custom_minimum_size = Vector2(0.0, METER_HEIGHT * TextScale.factor())
 	queue_redraw()
 
@@ -171,6 +186,7 @@ func close() -> void:
 	if not is_open:
 		return
 	is_open = false
+	_touch_direction = 0.0
 	hide()
 	closed.emit()
 
@@ -257,7 +273,7 @@ func _process(delta: float) -> void:
 		return
 	if Input.is_key_pressed(KEY_SHIFT):
 		return
-	var direction := 0.0
+	var direction := _touch_direction
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		direction -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
@@ -384,10 +400,10 @@ func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var margin := MarginContainer.new()
+	_margin = margin
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, int(PANEL_MARGIN))
+	PhoneLayout.set_margins(margin, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
 	add_child(margin)
 
 	var row := HBoxContainer.new()
@@ -451,9 +467,69 @@ func _build_ui() -> void:
 	_controls_label = _make_label(CONTROLS_TEXT, TextScale.BODY)
 	_controls_label.add_theme_color_override("font_color", ALPINE_ROCK)
 	sidebar.add_child(_controls_label)
+	_build_touch_controls(sidebar)
 
 	apply_text_scale()
 	hide()
+
+# On-screen twins of every key: A/D (held), Shift+A/D, Enter or Space, R and Escape.
+func _build_touch_controls(sidebar: VBoxContainer) -> void:
+	_touch_rows = VBoxContainer.new()
+	_touch_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_rows.visible = false
+	sidebar.add_child(_touch_rows)
+	var row: HBoxContainer = null
+	for index in TOUCH_ACTIONS.size():
+		if index % TOUCH_PER_ROW == 0:
+			row = HBoxContainer.new()
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_touch_rows.add_child(row)
+		var action: String = TOUCH_ACTIONS[index][0]
+		var button := PhoneLayout.touch_button(String(TOUCH_ACTIONS[index][1]))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if action == "turn_left" or action == "turn_right":
+			button.button_down.connect(_on_turn_button_down.bind(-1.0 if action == "turn_left" else 1.0))
+			button.button_up.connect(_on_turn_button_up)
+		else:
+			button.pressed.connect(_on_touch_action.bind(action))
+		row.add_child(button)
+		_touch_buttons[action] = button
+
+## Fit the minigame to the device (C46): touch devices get buttons for every key and drop the key
+## hints; margins keep clear of the safe area.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_touch_rows.visible = profile.touch
+	_controls_label.visible = not profile.touch
+	if profile.compact:
+		PhoneLayout.set_margins(_margin, profile.insets.left + PHONE_MARGIN, profile.insets.top + PHONE_MARGIN,
+				profile.insets.right + PHONE_MARGIN, profile.insets.bottom + PHONE_MARGIN)
+	else:
+		PhoneLayout.set_margins(_margin, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
+	apply_text_scale()
+
+## The on-screen buttons by action name (turn_left, turn_right, fine_left, fine_right, commit,
+## new_field, close), for tests.
+func touch_buttons() -> Dictionary:
+	return _touch_buttons
+
+func _on_turn_button_down(direction: float) -> void:
+	_touch_direction = direction
+
+func _on_turn_button_up() -> void:
+	_touch_direction = 0.0
+
+func _on_touch_action(action: String) -> void:
+	match action:
+		"fine_left":
+			rotate_antenna(-fine_step_deg)
+		"fine_right":
+			rotate_antenna(fine_step_deg)
+		"commit":
+			commit_bearing()
+		"new_field":
+			start(_seed_value + 1)
+		"close":
+			close()
 
 func _make_label(text: String, base_size: int) -> Label:
 	var label := Label.new()

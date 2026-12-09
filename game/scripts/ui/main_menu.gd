@@ -19,11 +19,15 @@ signal text_size_changed(step: int)
 
 const TITLE_TEXT := "Wildlife Crossing"
 const TAGLINE_TEXT := "Build habitats, open corridors, help species thrive."
+const COLUMN_SEPARATION := 14
+const COMPACT_SEPARATION := 6
 const BUTTON_MIN_SIZE := Vector2(220.0, 40.0)
 const TEXT_SIZE_BUTTON_MIN_SIZE := Vector2(40.0, 40.0)
 const TEXT_SIZE_ROW_SEPARATION := 8
 const BACKGROUND_COLOR := Color(0.09, 0.15, 0.11)
 
+var _column: VBoxContainer
+var _spacer: Control
 var _play_button: Button
 var _continue_button: Button
 var _credits_button: Button
@@ -56,6 +60,8 @@ func apply_text_scale() -> void:
 		button.custom_minimum_size = TEXT_SIZE_BUTTON_MIN_SIZE * TextScale.factor()
 	_text_smaller_button.disabled = TextScale.step() <= 0
 	_text_larger_button.disabled = TextScale.step() >= TextScale.STEPS.size() - 1
+	if PhoneLayout.is_touch_device():
+		PhoneLayout.enforce_touch_targets(self)   # the sizes above reset the 44 pt floor
 
 ## Stamp the build's own version into the corner. Sourced from the engine at
 ## runtime rather than a constant, for the same reason the credits screen
@@ -75,6 +81,15 @@ func _on_text_larger_button_pressed() -> void:
 
 func _on_event_bus_text_scale_changed(_factor: float) -> void:
 	apply_text_scale()
+
+## On a phone the column is shorter than the screen's short side, so the tagline and spacer go and
+## the rows sit closer (C46).
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_tagline_label.visible = not profile.compact
+	_spacer.visible = not profile.compact
+	_column.add_theme_constant_override("separation", COMPACT_SEPARATION if profile.compact else COLUMN_SEPARATION)
+	if profile.touch:
+		PhoneLayout.enforce_touch_targets(self)
 
 ## Enable Continue only when the owner found a save to continue from.
 func set_continue_available(available: bool) -> void:
@@ -107,7 +122,8 @@ func _build_ui() -> void:
 	add_child(centre)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
+	_column = column
+	column.add_theme_constant_override("separation", COLUMN_SEPARATION)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	centre.add_child(column)
 
@@ -122,6 +138,7 @@ func _build_ui() -> void:
 	column.add_child(_tagline_label)
 
 	var spacer := Control.new()
+	_spacer = spacer
 	spacer.custom_minimum_size = Vector2(0.0, 24.0)
 	column.add_child(spacer)
 

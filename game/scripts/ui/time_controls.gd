@@ -63,6 +63,10 @@ func show_speed(multiplier: float) -> void:
 	for step: float in _buttons:
 		(_buttons[step] as Button).set_pressed_no_signal(step == _current)
 
+## The speed buttons by multiplier (PAUSED for Pause), for tests.
+func speed_buttons() -> Dictionary:
+	return _buttons
+
 ## The speed currently highlighted.
 func current_speed() -> float:
 	return _current

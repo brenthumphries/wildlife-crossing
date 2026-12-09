@@ -1,11 +1,63 @@
 ## Tests for WorldSelectController: selection-mode lifecycle, world→segment
-## zoom hysteresis (16/12 px flat-to-flat), locked sub-area gating, unlock
-## reflection, and Escape exit (crossing-location-selection PRD P0; roadmap
-## Phase 2; ADR 0013).
+## zoom hysteresis, locked sub-area gating, unlock reflection, and Escape exit
+## (crossing-location-selection PRD P0; roadmap Phase 2; ADR 0013).
+##
+## Since C56 the controller reads its thresholds and its tile size through the
+## WorldView seam (ADR 0023), so these tests drive it through `SeamDouble`, a
+## view that answers in on-screen tile sizes and records its framing. Nothing
+## here depends on a 2D or 3D projection. The threshold tests run once with the
+## 2D values (16/12 px) and once with the 3D values (20/15 px at the focus).
 extends GutTest
 
+## The 2D values, which every test not about thresholds uses.
 const ACTIVATE_PX := float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX)
 const DEACTIVATE_PX := float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
+## [activate, deactivate] for each view the thresholds must hold in.
+const PROFILES := [
+	[float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX), float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)],
+	[float(SimulationConstants.SEGMENT_ZOOM_3D_ACTIVATE_PX), float(SimulationConstants.SEGMENT_ZOOM_3D_DEACTIVATE_PX)],
+]
+
+## A WorldView that knows only on-screen tile sizes: what it was asked to frame,
+## what it shows (the request times `scale`, held inside `min_px`..`max_px`, as
+## a 3D boom is held inside its limits), and its own thresholds.
+class SeamDouble extends WorldView:
+	var activate := float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX)
+	var deactivate := float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
+	var scale := 1.0
+	var min_px := 0.0
+	var max_px := INF
+	var shown_px := 48.0
+	var centre_tiles: Array = []
+	var frames := 0
+
+	func tile_to_world(c: Vector2i) -> Vector3:
+		return Vector3(c.x, c.y, 0.0)
+
+	func screen_to_tile(screen_position: Vector2) -> Vector2i:
+		return Vector2i(screen_position)
+
+	func frame_tiles(coords: Array, on_screen_tile_px: float) -> void:
+		frames += 1
+		shown_px = clampf(on_screen_tile_px * scale, min_px, max_px)
+		if not coords.is_empty():
+			centre_tiles = coords.duplicate()
+
+	func on_screen_tile_px() -> float:
+		return shown_px
+
+	func capture_framing() -> Dictionary:
+		return { "px": shown_px, "tiles": centre_tiles.duplicate() }
+
+	func restore_framing(framing: Dictionary) -> void:
+		shown_px = framing["px"]
+		centre_tiles = framing["tiles"].duplicate()
+
+	func segment_zoom_activate_px() -> float:
+		return activate
+
+	func segment_zoom_deactivate_px() -> float:
+		return deactivate
 
 const SUB_AREAS := {
 	7: { "id": 7, "name": "Central Canadian Rockies", "starts_unlocked": true,
@@ -16,6 +68,7 @@ const SUB_AREAS := {
 
 var _c: WorldSelectController
 var _events: Array = []
+var _view: SeamDouble
 
 func before_each() -> void:
 	_c = WorldSelectController.new()
@@ -28,6 +81,7 @@ func before_each() -> void:
 	_c.segment_mode_exited.connect(func() -> void: _events.append("segment_off"))
 	_c.zoom_blocked.connect(func(id: int) -> void: _events.append("blocked:%d" % id))
 	_c.sub_area_focused.connect(func(id: int) -> void: _events.append("focused:%d" % id))
+	_attach_view()
 
 func after_each() -> void:
 	_c.free()
@@ -35,6 +89,13 @@ func after_each() -> void:
 # Zoom so the on-screen tile size equals `px` (flat-to-flat).
 func _zoom_to_px(px: float) -> void:
 	_c.set_zoom(px / WorldSelectController.BASE_TILE_FLAT_TO_FLAT_PX)
+
+# A fresh controller whose view uses `profile`'s [activate, deactivate] thresholds.
+func _use_profile(profile: Array) -> void:
+	_c.free()
+	before_each()
+	_view.activate = profile[0]
+	_view.deactivate = profile[1]
 
 # --- lifecycle ---
 
@@ -164,37 +225,43 @@ func test_registry_data_gives_bow_valley_its_card_art() -> void:
 	assert_eq(c.card_image_path(1), "", "sub-areas without art still stringify JSON null to \"\"")
 	c.free()
 
-# --- zoom hysteresis (PRD resolved threshold: activate ≥16 px, deactivate <12 px) ---
+# --- zoom hysteresis (PRD: activate at the upper value, deactivate below the lower) ---
+# Each runs with the 2D thresholds and with the 3D ones, read through the seam.
 
-func test_zoom_to_activate_threshold_enters_segment_mode() -> void:
+func test_zoom_to_activate_threshold_enters_segment_mode(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
-	_zoom_to_px(ACTIVATE_PX)
+	_zoom_to_px(p[0])
 	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT)
 	assert_has(_events, "segment_on:7")
 
-func test_below_activate_threshold_stays_in_world_mode() -> void:
+func test_below_activate_threshold_stays_in_world_mode(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
-	_zoom_to_px(ACTIVATE_PX - 0.1)
+	_zoom_to_px(p[0] - 0.1)
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD)
 
-func test_world_mode_does_not_activate_inside_hysteresis_band() -> void:
+func test_world_mode_does_not_activate_inside_hysteresis_band(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
-	_zoom_to_px((ACTIVATE_PX + DEACTIVATE_PX) / 2.0)
+	_zoom_to_px((p[0] + p[1]) / 2.0)
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD,
-			"12–16 px band never activates on the way in")
+			"the band never activates on the way in")
 
-func test_segment_mode_survives_hysteresis_band() -> void:
+func test_segment_mode_survives_hysteresis_band(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
-	_zoom_to_px(ACTIVATE_PX)
-	_zoom_to_px((ACTIVATE_PX + DEACTIVATE_PX) / 2.0)
+	_zoom_to_px(p[0])
+	_zoom_to_px((p[0] + p[1]) / 2.0)
 	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT,
-			"12–16 px band never deactivates on the way out")
+			"the band never deactivates on the way out")
 	assert_does_not_have(_events, "segment_off")
 
-func test_below_deactivate_threshold_exits_segment_mode() -> void:
+func test_below_deactivate_threshold_exits_segment_mode(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
-	_zoom_to_px(ACTIVATE_PX)
-	_zoom_to_px(DEACTIVATE_PX - 0.1)
+	_zoom_to_px(p[0])
+	_zoom_to_px(p[1] - 0.1)
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD)
 	assert_has(_events, "segment_off")
 
@@ -209,14 +276,65 @@ func test_set_zoom_is_ignored_while_inactive() -> void:
 	_c.set_zoom(1.0)
 	assert_eq(_c.zoom, WorldSelectController.ZOOM_MIN, "no zoom outside selection mode")
 
+func test_without_a_view_the_2d_constants_apply() -> void:
+	var bare := WorldSelectController.new()
+	bare.setup(SUB_AREAS)
+	assert_eq(bare.activate_px(), ACTIVATE_PX)
+	assert_eq(bare.deactivate_px(), DEACTIVATE_PX)
+	bare.enter_selection_mode()
+	bare.set_zoom(ACTIVATE_PX / WorldSelectController.BASE_TILE_FLAT_TO_FLAT_PX)
+	assert_eq(bare.mode, WorldSelectController.Mode.SEGMENT)
+	assert_almost_eq(bare.tile_px(), ACTIVATE_PX, 0.001, "and the zoom is the measure")
+	bare.free()
+
+# --- the measure comes through the seam (C56, ADR 0023 "Zoom thresholds") ---
+
+func test_thresholds_are_the_views_own() -> void:
+	_use_profile(PROFILES[1])
+	assert_eq(_c.activate_px(), PROFILES[1][0])
+	assert_eq(_c.deactivate_px(), PROFILES[1][1])
+	_c.enter_selection_mode()
+	_zoom_to_px(PROFILES[0][0])
+	assert_eq(_c.mode, WorldSelectController.Mode.WORLD,
+			"the 2D activate size sits inside the 3D band: not yet segment mode")
+
+func test_segment_mode_reads_the_tile_the_view_shows_not_the_zoom() -> void:
+	_view.scale = 0.8   # the view shows a tile smaller than asked, as a lifted camera would
+	_c.enter_selection_mode()
+	_zoom_to_px(ACTIVATE_PX)
+	assert_almost_eq(_c.tile_px(), ACTIVATE_PX * 0.8, 0.001, "tile_px is the view's measure")
+	assert_eq(_c.mode, WorldSelectController.Mode.WORLD, "the tile on screen is under the threshold")
+	_zoom_to_px(ACTIVATE_PX / 0.8)
+	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT, "on screen at the threshold: segment mode")
+
+func test_a_view_held_at_its_limit_is_judged_by_what_it_shows() -> void:
+	_view.min_px = DEACTIVATE_PX + 1.0   # a boom that cannot pull back past the band
+	_c.enter_selection_mode()
+	_zoom_to_px(ACTIVATE_PX)
+	_zoom_to_px(DEACTIVATE_PX + 0.5)
+	assert_almost_eq(_c.tile_px(), DEACTIVATE_PX + 1.0, 0.001, "tile_px is what the view shows")
+	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT, "still above the floor on screen")
+	_zoom_to_px(DEACTIVATE_PX - 0.1)
+	assert_eq(_c.mode, WorldSelectController.Mode.WORLD,
+			"asking for less than the floor still leaves, and the cards come back")
+	_assert_player_camera_restored()
+
+func test_the_header_reads_the_measured_size() -> void:
+	_view.scale = 0.8
+	_c.enter_selection_mode()
+	_zoom_to_px(30.0)
+	assert_string_contains(_c._header_text(), "(24.0 px/tile)")
+
 # --- locked sub-area gating (PRD rule 5) ---
 
-func test_locked_sub_area_blocks_zoom_at_boundary() -> void:
+func test_locked_sub_area_blocks_zoom_at_boundary(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
 	_c.set_focused_sub_area(8)
-	_zoom_to_px(ACTIVATE_PX)
+	_zoom_to_px(p[0])
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD, "segment mode unreachable")
-	assert_lte(_c.tile_px(), DEACTIVATE_PX, "zoom clamped at the sub-area boundary")
+	assert_lte(_c.tile_px(), p[1], "zoom clamped at the sub-area boundary")
+	assert_almost_eq(_c.locked_max_tile_px(), p[1], 0.001, "the boundary is the view's deactivate size")
 	assert_has(_events, "blocked:8")
 
 func test_unlocking_allows_segment_mode() -> void:
@@ -227,13 +345,14 @@ func test_unlocking_allows_segment_mode() -> void:
 	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT)
 	assert_has(_events, "segment_on:8")
 
-func test_focusing_a_locked_area_at_segment_zoom_exits_segment_mode() -> void:
+func test_focusing_a_locked_area_at_segment_zoom_exits_segment_mode(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
-	_zoom_to_px(ACTIVATE_PX)
+	_zoom_to_px(p[0])
 	_c.set_focused_sub_area(9)
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD)
 	assert_has(_events, "segment_off")
-	assert_lte(_c.tile_px(), DEACTIVATE_PX, "zoom re-clamped against the locked focus")
+	assert_lte(_c.tile_px(), p[1], "zoom re-clamped against the locked focus")
 
 func test_focus_change_emits_and_ignores_unknown_ids() -> void:
 	_c.enter_selection_mode()
@@ -433,14 +552,12 @@ func test_gestures_are_ignored_while_inactive() -> void:
 	assert_eq(_c.zoom, WorldSelectController.ZOOM_MIN)
 
 func test_gesture_zoom_drives_the_camera_in_segment_mode() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px(ACTIVATE_PX)
 	_c._gui_input(_pan(-PAN_STEP))
-	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001, "pan zoom reaches the world")
+	assert_almost_eq(_view.on_screen_tile_px(), _c.requested_tile_px(), 0.001, "pan zoom reaches the world")
 	_c._gui_input(_magnify(MAGNIFY_STEP))
-	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001, "pinch zoom reaches the world")
-	_free_camera()
+	assert_almost_eq(_view.on_screen_tile_px(), _c.requested_tile_px(), 0.001, "pinch zoom reaches the world")
 
 func test_wheel_still_zooms_by_one_step_after_gestures() -> void:
 	_enter_mid_zoom(false)
@@ -452,23 +569,20 @@ func test_wheel_still_zooms_by_one_step_after_gestures() -> void:
 # --- live world at segment zoom (ADR 0021) ---
 #
 # Segment mode used to draw an opaque card grid over the world. Now the cards
-# fade out across the 12–16 px hysteresis band, the controller drives the world
-# camera so the live world shows at the controller's own tile size, and leaving
-# restores the camera the player had.
+# fade out across the hysteresis band, the controller frames the world view so
+# the live world shows at the controller's own tile size, and leaving puts back
+# the framing the player had. The "camera" here is the seam double's framing.
 
-const PLAYER_CAMERA_POSITION := Vector2(321.0, 117.0)
-const PLAYER_CAMERA_ZOOM := Vector2(2.0, 2.0)
+## The player's own framing before world select: a tile size and a centre.
+const PLAYER_TILE_PX := 48.0
+const PLAYER_TILES: Array = [Vector2i(3, 3)]
 ## A sub-area's tiles, offset by its id so each id frames somewhere different.
 const SUB_AREA_TILES: Array[Vector2i] = [Vector2i(10, 4), Vector2i(20, 4), Vector2i(10, 8), Vector2i(20, 8)]
 
-var _camera: Camera2D
-var _view: WorldView2D
-
-func _attach_camera() -> void:
-	_camera = Camera2D.new()
-	_camera.position = PLAYER_CAMERA_POSITION
-	_camera.zoom = PLAYER_CAMERA_ZOOM
-	_view = WorldView2D.new(_camera)
+func _attach_view() -> void:
+	_view = SeamDouble.new()
+	_view.shown_px = PLAYER_TILE_PX
+	_view.centre_tiles = PLAYER_TILES.duplicate()
 	_c.attach_world_view(_view, _sub_area_tiles)
 
 func _sub_area_tiles(id: int) -> Array:
@@ -477,18 +591,9 @@ func _sub_area_tiles(id: int) -> Array:
 		tiles.append(t + Vector2i(id, 0))
 	return tiles
 
-func _free_camera() -> void:
-	_camera.free()
-	_camera = null
-	_view = null
-
-# On-screen flat-to-flat tile size of the live world through the camera.
-func _camera_tile_px() -> float:
-	return WorldView2D.TILE_FLAT_TO_FLAT_PX * _camera.zoom.x
-
 func _assert_player_camera_restored() -> void:
-	assert_eq(_camera.position, PLAYER_CAMERA_POSITION, "player's camera position restored")
-	assert_eq(_camera.zoom, PLAYER_CAMERA_ZOOM, "player's camera zoom restored")
+	assert_eq(_view.shown_px, PLAYER_TILE_PX, "player's tile size restored")
+	assert_eq(_view.centre_tiles, PLAYER_TILES, "player's centre restored")
 
 func test_segment_mode_draws_no_backdrop_or_cards() -> void:
 	_c.enter_selection_mode()
@@ -502,21 +607,24 @@ func test_world_view_draws_the_cards_fully_opaque() -> void:
 	assert_eq(_c.card_layer_alpha(), 1.0, "full-Y2Y view is the card grid")
 	assert_eq(_c.world_reveal(), 0.0)
 
-func test_cards_give_way_across_the_hysteresis_band() -> void:
+func test_cards_give_way_across_the_hysteresis_band(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
-	_zoom_to_px(DEACTIVATE_PX)
+	_zoom_to_px(p[1])
 	assert_eq(_c.card_layer_alpha(), 1.0, "band start: still all cards")
-	_zoom_to_px((ACTIVATE_PX + DEACTIVATE_PX) / 2.0)
+	_zoom_to_px((p[0] + p[1]) / 2.0)
 	assert_almost_eq(_c.card_layer_alpha(), 0.5, 0.001, "mid-band: half faded")
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD, "still world mode inside the band")
-	_zoom_to_px(ACTIVATE_PX)
+	_zoom_to_px(p[0])
 	assert_eq(_c.card_layer_alpha(), 0.0, "band end: the live world only")
 
-func test_crossing_the_band_raises_no_prompt_or_extra_event() -> void:
+func test_crossing_the_band_raises_no_prompt_or_extra_event(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
 	_c.enter_selection_mode()
 	_events.clear()
-	for px: float in [DEACTIVATE_PX, 13.0, 14.0, 15.0, ACTIVATE_PX]:
-		_zoom_to_px(px)
+	var band: float = p[0] - p[1]
+	for f: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
+		_zoom_to_px(p[1] + band * f)
 	assert_eq(_events, ["segment_on:7"],
 			"the only thing between world view and segment mode is the mode change itself")
 
@@ -526,42 +634,37 @@ func test_locked_focus_never_reveals_the_world() -> void:
 	_zoom_to_px(ACTIVATE_PX)
 	assert_eq(_c.world_reveal(), 0.0, "clamped at the boundary, the cards stay up")
 	assert_eq(_c.card_layer_alpha(), 1.0)
+	_assert_player_camera_restored()
 
 func test_card_layer_is_not_drawn_while_inactive() -> void:
 	assert_eq(_c.card_layer_alpha(), 0.0)
 
 func test_segment_zoom_drives_the_world_camera() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_assert_player_camera_restored()   # world view leaves the camera alone
+	assert_eq(_view.frames, 0, "and does not frame it at all")
 	_zoom_to_px(ACTIVATE_PX)
-	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001,
+	assert_almost_eq(_view.on_screen_tile_px(), _c.tile_px(), 0.001,
 			"on-screen tile size matches the controller's tile_px")
-	assert_eq(_camera.position, WorldView2D.centre_px(_sub_area_tiles(7)),
-			"centred on the focused sub-area")
+	assert_eq(_view.centre_tiles, _sub_area_tiles(7), "centred on the focused sub-area")
 	_c.zoom_in()
-	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001, "follows further zoom")
-	_free_camera()
+	assert_almost_eq(_view.on_screen_tile_px(), ACTIVATE_PX * WorldSelectController.ZOOM_STEP, 0.001,
+			"follows further zoom")
 
 func test_camera_is_driven_inside_the_band_as_the_cards_fade() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px((ACTIVATE_PX + DEACTIVATE_PX) / 2.0)
-	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001,
+	assert_almost_eq(_view.on_screen_tile_px(), (ACTIVATE_PX + DEACTIVATE_PX) / 2.0, 0.001,
 			"the world behind the fading cards is already at the controller's scale")
-	_free_camera()
 
 func test_zooming_out_of_segment_mode_restores_the_player_camera() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px(ACTIVATE_PX)
 	_zoom_to_px(DEACTIVATE_PX - 0.1)
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD, "precondition: back to world view")
 	_assert_player_camera_restored()
-	_free_camera()
 
 func test_escape_restores_the_player_camera() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px(ACTIVATE_PX)
 	_c.zoom_in()
@@ -570,41 +673,92 @@ func test_escape_restores_the_player_camera() -> void:
 	ev.pressed = true
 	_c._unhandled_input(ev)
 	_assert_player_camera_restored()
-	_free_camera()
 
 func test_confirm_hand_off_restores_the_player_camera() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px(ACTIVATE_PX)
 	_c.exit_selection_mode(false)   # the confirm → construction path
 	_assert_player_camera_restored()
-	_free_camera()
 
 func test_focusing_a_locked_area_restores_the_player_camera() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px(ACTIVATE_PX)
 	_c.set_focused_sub_area(9)
 	_assert_player_camera_restored()
-	_free_camera()
 
 func test_camera_restore_is_exact_after_a_second_visit() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px(ACTIVATE_PX)
 	_zoom_to_px(DEACTIVATE_PX - 0.1)
 	_zoom_to_px(ACTIVATE_PX)
 	_c.exit_selection_mode()
 	_assert_player_camera_restored()   # the driven framing is never saved as the player's
-	_free_camera()
 
 func test_scroll_wheel_zoom_drives_the_camera_in_segment_mode() -> void:
-	_attach_camera()
 	_c.enter_selection_mode()
 	_zoom_to_px(ACTIVATE_PX)
 	_c._gui_input(_mouse_button(MOUSE_BUTTON_WHEEL_UP))
-	assert_almost_eq(_camera_tile_px(), _c.tile_px(), 0.001, "wheel zoom reaches the world")
-	_free_camera()
+	assert_almost_eq(_view.on_screen_tile_px(), ACTIVATE_PX * WorldSelectController.ZOOM_STEP, 0.001,
+			"wheel zoom reaches the world")
+
+# --- the real views behind the seam ---
+# The same controller over WorldView2D and WorldView3D, asked only through the
+# seam: the tile the view reports is the tile the thresholds read, and the
+# player's framing comes back exactly.
+
+func _real_view_round_trip(view: WorldView) -> void:
+	var player := view.capture_framing()
+	_c.attach_world_view(view, _sub_area_tiles)
+	_c.enter_selection_mode()
+	_zoom_to_px(view.segment_zoom_activate_px())
+	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT, "segment mode at the view's own threshold")
+	assert_almost_eq(view.on_screen_tile_px(), view.segment_zoom_activate_px(), 0.01,
+			"the view shows the tile the threshold measured")
+	_zoom_to_px((view.segment_zoom_activate_px() + view.segment_zoom_deactivate_px()) / 2.0)
+	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT, "held inside the band")
+	_zoom_to_px(view.segment_zoom_deactivate_px() - 0.1)
+	assert_eq(_c.mode, WorldSelectController.Mode.WORLD, "released below it")
+	assert_eq(view.capture_framing(), player, "the player's framing is back")
+
+func test_the_2d_view_behind_the_seam() -> void:
+	var camera := Camera2D.new()
+	camera.zoom = Vector2(2.0, 2.0)
+	_real_view_round_trip(WorldView2D.new(camera))
+	camera.free()
+
+func test_the_3d_view_behind_the_seam() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1280, 720)
+	vp.own_world_3d = true
+	add_child_autofree(vp)
+	var rig := CameraRig3D.new()
+	vp.add_child(rig)
+	rig.set_pitch(SimulationConstants.CAMERA_PITCH_MIN_DEG)
+	_real_view_round_trip(WorldView3D.new(rig))
+
+# --- touch: a pinch drives the same thresholds (C56) ---
+
+func _pinch_until(mode: WorldSelectController.Mode, factor: float) -> Array[float]:
+	var seen: Array[float] = []
+	for _i: int in 40:
+		_c.zoom_by_factor(factor)
+		seen.append(_c.tile_px())
+		if _c.mode == mode:
+			break
+	return seen
+
+func test_a_pinch_crosses_the_views_thresholds_with_hysteresis(p = use_parameters(PROFILES)) -> void:
+	_use_profile(p)
+	_c.enter_selection_mode()
+	var spread := WorldSelectController.ZOOM_STEP * 1.01
+	var going_in := _pinch_until(WorldSelectController.Mode.SEGMENT, spread)
+	assert_eq(_c.mode, WorldSelectController.Mode.SEGMENT, "pinching out reaches segment mode")
+	assert_gte(going_in.back(), p[0], "at or above the activate size")
+	assert_lt(going_in[going_in.size() - 2], p[0], "and not one step before it")
+	var going_out := _pinch_until(WorldSelectController.Mode.WORLD, 1.0 / spread)
+	assert_eq(_c.mode, WorldSelectController.Mode.WORLD, "pinching in leaves it")
+	assert_lt(going_out.back(), p[1], "only below the deactivate size")
+	assert_gte(going_out[going_out.size() - 2], p[1], "never inside the band")
 
 # --- segment hover highlight (PRD rules 8-9) ---
 
@@ -1052,3 +1206,115 @@ func test_confirm_panel_clears_a_clock_panel_that_reaches_into_the_centred_box()
 	var box: Rect2 = confirm._panel_box.get_global_rect()
 	assert_false(box.intersects(wide_clock.grow(ConfirmPanel.ZONE_MARGIN * 0.5)), "box %s clear of the wide clock" % box)
 	assert_true(Rect2(Vector2.ZERO, Vector2(HEADER_WINDOW)).encloses(box), "box inside the window")
+
+# --- touch (C45): every hover fact has a tap or long-press path ---------------
+
+func _screen_touch(at: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.position = at
+	e.pressed = pressed
+	return e
+
+func test_a_long_press_shows_the_segment_highlight_and_label() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.inspect_at(Vector2(50.0, 0.0))
+	assert_eq(_c.hover_tiles, HOVER_DANGEROUS_TILES, "highlight, as hover shows it")
+	assert_eq(_c.hover_label, TOOLTIP_LABEL, "connectivity label, as hover shows it")
+	assert_true(_c.is_touch_inspect())
+
+func test_the_long_press_label_sits_above_the_finger_and_on_screen() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.size = Vector2(400.0, 300.0)
+	var text := Vector2(100.0, 20.0)
+	_c.inspect_at(Vector2(60.0, 200.0))
+	var rect := _c.tooltip_rect(text)
+	assert_almost_eq(rect.end.y, 200.0 - WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001,
+			"wholly above the finger, with room for the fingertip")
+	_c.inspect_at(Vector2(10.0, 10.0))
+	assert_true(Rect2(Vector2.ZERO, _c.size).encloses(_c.tooltip_rect(text)), "clamped")
+
+func test_a_touch_tooltip_flips_below_the_finger_near_the_top() -> void:
+	var box := Vector2(200.0, 96.0)
+	var above := WorldSelectController.touch_tooltip_position(Vector2(300.0, 400.0), box)
+	assert_almost_eq(above.y + box.y, 400.0 - WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001)
+	var below := WorldSelectController.touch_tooltip_position(Vector2(300.0, 60.0), box)
+	assert_almost_eq(below.y, 60.0 + WorldSelectController.TOUCH_TOOLTIP_CLEARANCE, 0.001,
+			"no room above: below the finger, never on it")
+
+func test_a_tap_in_segment_mode_picks_the_road_and_drops_the_label() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	var clicks: Array = []
+	_c.segment_clicked.connect(func(at: Vector2) -> void: clicks.append(at))
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c.tap_at(Vector2(50.0, 0.0))
+	assert_eq(clicks, [Vector2(50.0, 0.0)], "as a click does")
+	assert_eq(_c.hover_label, "")
+
+func test_a_pinch_or_drag_drops_what_a_finger_put_up() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c.end_touch_inspect()
+	assert_eq(_c.hover_tiles.size(), 0)
+	_c.inspect_at(Vector2(50.0, 0.0))
+	var before := _c.zoom
+	_c.zoom_by_factor(WorldSelectController.ZOOM_STEP * 1.01)
+	assert_gt(_c.zoom, before, "a spread zooms in")
+	assert_eq(_c.hover_label, "")
+
+func test_mouse_hover_after_a_touch_goes_back_to_the_cursor_offsets() -> void:
+	_enter_segment_mode_with_picker()
+	_attach_label_source()
+	_c.size = Vector2(400.0, 300.0)
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c._gui_input(_motion(Vector2(50.0, 40.0)))
+	assert_false(_c.is_touch_inspect())
+	assert_eq(_c.tooltip_rect(Vector2(10, 10)).position,
+			Vector2(50.0, 40.0) + WorldSelectController.TOOLTIP_OFFSET)
+
+func test_a_tap_pins_a_card_summary_and_a_second_tap_takes_it_down() -> void:
+	_c.size = Vector2(WindowFixture.content_size())
+	_c.enter_selection_mode()
+	var rects: Dictionary = _c._card_layout()["rects"]
+	var seven: Vector2 = (rects[7] as Rect2).get_center()
+	var eight: Vector2 = (rects[8] as Rect2).get_center()
+	_c.tap_at(seven)
+	assert_eq(_c._hovered_card_id, 7, "the summary tooltip shows")
+	_c.tap_at(eight)
+	assert_eq(_c._hovered_card_id, 8, "tapping another card moves it")
+	_c.tap_at(eight)
+	assert_eq(_c._hovered_card_id, 0, "a second tap on the same card dismisses it")
+	_c.tap_at(seven)
+	_c.tap_at(Vector2(1.0, 1.0))
+	assert_eq(_c._hovered_card_id, 0, "a tap off the grid dismisses it")
+
+func test_a_long_press_on_a_card_shows_its_summary() -> void:
+	_c.size = Vector2(WindowFixture.content_size())
+	_c.enter_selection_mode()
+	var rect: Rect2 = _c._card_layout()["rects"][8]
+	_c.inspect_at(rect.get_center())
+	assert_eq(_c._hovered_card_id, 8)
+
+func test_touches_go_to_the_router_and_emulated_clicks_pick_nothing() -> void:
+	_c.enter_selection_mode()
+	_zoom_to_px(ACTIVATE_PX)
+	var routed: Array = []
+	_c.attach_touch_router(func(e: InputEvent) -> void: routed.append(e))
+	var clicks: Array = []
+	_c.segment_clicked.connect(func(at: Vector2) -> void: clicks.append(at))
+	_c._gui_input(_screen_touch(Vector2(300.0, 200.0), true))
+	var emulated := _mouse_button(MOUSE_BUTTON_LEFT)
+	emulated.position = Vector2(300.0, 200.0)
+	emulated.device = InputEvent.DEVICE_ID_EMULATION
+	_c._gui_input(emulated)
+	assert_eq(routed.size(), 1, "the touch went to the router")
+	assert_eq(clicks.size(), 0, "the click emulated from it picked no road")
+
+func test_leaving_selection_clears_touch_inspect() -> void:
+	_enter_segment_mode_with_picker()
+	_c.inspect_at(Vector2(50.0, 0.0))
+	_c.exit_selection_mode()
+	assert_false(_c.is_touch_inspect())

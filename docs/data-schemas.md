@@ -472,6 +472,8 @@ The exact expression for each quality term (`terrain_base`, `size_factor`,
 | `DAYS_PER_SEASON` | 90 | in-game days per season |
 | `SEGMENT_ZOOM_ACTIVATE_PX` | 16 | tile flat-to-flat px to enter segment mode |
 | `SEGMENT_ZOOM_DEACTIVATE_PX` | 12 | hysteresis: tile px to leave segment mode |
+| `SEGMENT_ZOOM_3D_ACTIVATE_PX` | 20 | 3D view: tile px at the camera focus to enter segment mode (C56) |
+| `SEGMENT_ZOOM_3D_DEACTIVATE_PX` | 15 | 3D view: tile px at the camera focus to leave segment mode (C56) |
 | `CROSSING_FEEDBACK_COALESCE_SECONDS` | 2.0 | window for "+N" coalescing of `animal_crossed` |
 | `TRUST_THRESHOLD_DEFAULT` | 100 | default unlock threshold |
 | `MAX_AGENTS_PER_VISIBLE_PATCH` | 8 | hard cap on rendered agents per species per visible patch ([ADR 0009](adr/0009-population-seeding-and-agent-rendering.md)) |

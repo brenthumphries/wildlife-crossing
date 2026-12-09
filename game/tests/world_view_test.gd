@@ -177,3 +177,50 @@ func test_an_unknown_renderer_falls_back_to_the_default() -> void:
 func test_the_last_renderer_option_wins() -> void:
 	assert_eq(WorldView.renderer_from_args(PackedStringArray(["--renderer=3d", "--renderer=2d"])),
 			WorldView.RENDERER_2D)
+
+# --- view intents from the InputRouter (C45) ---------------------------------
+
+func test_a_2d_pan_moves_the_ground_with_the_finger() -> void:
+	var camera := Camera2D.new()
+	camera.position = CAMERA_POSITION
+	camera.zoom = Vector2(2.0, 2.0)
+	var view := WorldView2D.new(camera)
+	view.pan_by(Vector2(40.0, -20.0))
+	assert_eq(camera.position, CAMERA_POSITION - Vector2(20.0, -10.0),
+			"40 screen px at 2x is 20 world px, opposite the drag")
+	camera.free()
+
+func test_a_2d_pinch_zooms_inside_the_touch_limits() -> void:
+	var camera := Camera2D.new()
+	var view := WorldView2D.new(camera)
+	view.frame_tiles([], 24.0)
+	view.zoom_by(2.0, Vector2.ZERO)
+	assert_almost_eq(view.on_screen_tile_px(), 48.0, 1e-4)
+	view.zoom_by(100.0, Vector2.ZERO)
+	assert_almost_eq(view.on_screen_tile_px(), WorldView2D.TOUCH_TILE_PX_MAX, 1e-4)
+	view.zoom_by(0.0001, Vector2.ZERO)
+	assert_almost_eq(view.on_screen_tile_px(), WorldView2D.TOUCH_TILE_PX_MIN, 1e-4)
+	camera.free()
+
+func test_2d_has_no_rotation_or_tilt_and_a_cameraless_view_ignores_intents() -> void:
+	var camera := Camera2D.new()
+	camera.position = CAMERA_POSITION
+	camera.zoom = CAMERA_ZOOM
+	var view := WorldView2D.new(camera)
+	view.rotate_by(1.0)
+	view.tilt_by(30.0)
+	assert_eq(camera.position, CAMERA_POSITION)
+	assert_eq(camera.zoom, CAMERA_ZOOM)
+	assert_eq(camera.rotation, 0.0)
+	camera.free()
+	var bare := WorldView2D.new()
+	bare.pan_by(Vector2.ONE)
+	bare.zoom_by(2.0, Vector2.ZERO)
+	assert_eq(bare.on_screen_tile_px(), WorldView2D.TILE_FLAT_TO_FLAT_PX)
+
+# --- segment-zoom thresholds through the seam (C56) ---
+
+func test_the_2d_view_keeps_the_prd_thresholds() -> void:
+	var view := WorldView2D.new()
+	assert_eq(view.segment_zoom_activate_px(), float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX))
+	assert_eq(view.segment_zoom_deactivate_px(), float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX))

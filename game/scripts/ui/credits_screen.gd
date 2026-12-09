@@ -57,6 +57,7 @@ var _title_label: Label
 var _body: RichTextLabel
 var _hint_label: Label
 var _close_button: Button
+var _margin: MarginContainer
 
 # --- text construction -------------------------------------------------------
 # Built as pure functions over injected data so the whole document can be
@@ -204,6 +205,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 		get_viewport().set_input_as_handled()
 
+## Keep the text inside the safe area (C46); the Close button grows to the touch minimum with the rest.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	PhoneLayout.set_margins(_margin, PANEL_MARGIN + profile.insets.left, PANEL_MARGIN + profile.insets.top,
+			PANEL_MARGIN + profile.insets.right, PANEL_MARGIN + profile.insets.bottom)
+
 func _on_event_bus_text_scale_changed(_factor: float) -> void:
 	apply_text_scale()
 
@@ -222,7 +228,8 @@ func _build_ui() -> void:
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
-	var margin := MarginContainer.new()
+	_margin = MarginContainer.new()
+	var margin := _margin
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side: String in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, int(PANEL_MARGIN))

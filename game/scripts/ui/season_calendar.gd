@@ -20,11 +20,20 @@ var _migration_label: Label
 var _year: int = SeasonManager.FIRST_YEAR
 var _season: String = SeasonManager.SPRING
 var _day: int = 0
+var _toggle_button: Button
+var _compact := false
+var _expanded := false
+
+signal expanded_changed(expanded: bool)
 
 ## The calendar line: season, year and day, e.g. "Summer · Year 1 · Day 35".
 ## `day_of_season` counts from 0 in the clock; the player sees it from 1.
 static func season_text(year: int, season: String, day_of_season: int) -> String:
 	return "%s · Year %d · Day %d" % [season.capitalize(), year, day_of_season + 1]
+
+## The short calendar line for a phone: "Summer Y1 D35".
+static func season_text_compact(year: int, season: String, day_of_season: int) -> String:
+	return "%s Y%d D%d" % [season.capitalize(), year, day_of_season + 1]
 
 ## Every season some species migrates in, in cycle order (the C37 table).
 static func migration_seasons() -> Array[String]:
@@ -97,6 +106,7 @@ func _build_ui() -> void:
 
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # level with the phone toggle button
 	_row.add_child(column)
 
 	_season_label = Label.new()
@@ -105,6 +115,13 @@ func _build_ui() -> void:
 	_migration_label = Label.new()
 	_migration_label.add_theme_color_override("font_color", MIGRATION_COLOR)
 	column.add_child(_migration_label)
+
+	# Phone layout only: collapses the calendar to one short line; this opens it again.
+	_toggle_button = Button.new()
+	_toggle_button.focus_mode = Control.FOCUS_NONE
+	_toggle_button.visible = false
+	_toggle_button.pressed.connect(toggle_expanded)
+	_row.add_child(_toggle_button)
 
 	set_clock(_year, _season, _day)
 	apply_text_scale()
@@ -122,16 +139,57 @@ func set_clock(year: int, season: String, day_of_season: int) -> void:
 	_year = year
 	_season = season
 	_day = day_of_season
-	_season_label.text = season_text(year, season, day_of_season)
-	_migration_label.text = migration_text(season, day_of_season)
-	# The migration line stays visible, empty or not, so its height is always reserved.
+	_refresh_text()
 	_ring.queue_redraw()
+
+## Collapse the calendar to a short line with a toggle (phone layout), or restore the full one.
+func set_compact(compact: bool) -> void:
+	if compact == _compact:
+		return
+	_compact = compact
+	_expanded = false
+	_refresh_text()
+
+## Whether the compact calendar is open to its full detail.
+func is_expanded() -> bool:
+	return _expanded
+
+## Whether the calendar is in its collapsible (phone) form.
+func is_compact() -> bool:
+	return _compact
+
+## Open or close the compact calendar's detail. Does nothing in the full layout.
+func toggle_expanded() -> void:
+	if not _compact:
+		return
+	_expanded = not _expanded
+	_refresh_text()
+	expanded_changed.emit(_expanded)
+
+## The toggle button, for tests.
+func toggle_button() -> Button:
+	return _toggle_button
+
+func _refresh_text() -> void:
+	if _compact and not _expanded:
+		_season_label.text = season_text_compact(_year, _season, _day)
+	else:
+		_season_label.text = season_text(_year, _season, _day)
+	_migration_label.text = migration_text(_season, _day)
+	# The migration line stays visible, empty or not, so its height is always reserved, except
+	# in the collapsed phone form, which drops it.
+	_migration_label.visible = not (_compact and not _expanded)
+	_ring.visible = not (_compact and not _expanded)   # the collapsed phone calendar is text only
+	_toggle_button.visible = _compact
+	_toggle_button.text = "▴" if _expanded else "▾"
+	_reserve_height()
 
 ## Re-size the texts and the ring from TextScale's current step.
 func apply_text_scale() -> void:
 	_season_label.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
 	_migration_label.add_theme_font_size_override("font_size", TextScale.size(TextScale.SMALL))
 	_ring.custom_minimum_size = Vector2.ONE * TextScale.size(roundi(RING_BASE_SIZE))
+	_toggle_button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
 	_reserve_height()
 
 ## A plain Control does not size to its children, so a parent container only

@@ -13,6 +13,11 @@ const TICKS_PER_DAY := 100                 # sim ticks per in-game day (0.1 s/ti
 # --- zoom / feedback ---
 const SEGMENT_ZOOM_ACTIVATE_PX := 16       # tile flat-to-flat px to enter segment mode
 const SEGMENT_ZOOM_DEACTIVATE_PX := 12     # hysteresis: px to leave segment mode
+# The 3D view measures the same thing at the camera's focus (ADR 0023), but the far
+# edge of a tilted view reads smaller. Re-tuned in C56 so that at the default tilt
+# the farthest tile in view reads at the 2D values (16 and 12) when these trip.
+const SEGMENT_ZOOM_3D_ACTIVATE_PX := 20    # tile flat-to-flat px at the focus to enter segment mode in 3D
+const SEGMENT_ZOOM_3D_DEACTIVATE_PX := 15  # hysteresis: px at the focus to leave segment mode in 3D
 const CROSSING_FEEDBACK_COALESCE_SECONDS := 2.0  # "+N" coalescing window
 
 # --- progression ---

@@ -37,6 +37,40 @@ const RENDERERS: Array[String] = [RENDERER_2D, RENDERER_3D]
 ## Put back a framing taken with `capture_framing`, exactly.
 @abstract func restore_framing(framing: Dictionary) -> void
 
+# --- view intents from the InputRouter (C45) ----------------------------------
+# A view that cannot do one of these (2D has no rotation or tilt) leaves it a no-op.
+
+## Move the view so the ground under the pointer follows a drag of
+## `screen_delta` viewport pixels.
+func pan_by(_screen_delta: Vector2) -> void:
+	pass
+
+## Zoom by `factor` (> 1 brings the ground closer) about `screen_centre`.
+func zoom_by(_factor: float, _screen_centre: Vector2) -> void:
+	pass
+
+## Turn the view about the vertical axis by `radians`.
+func rotate_by(_radians: float) -> void:
+	pass
+
+## Tilt the view for a vertical two-finger drag of `screen_dy` pixels.
+func tilt_by(_screen_dy: float) -> void:
+	pass
+
+# --- segment-zoom thresholds (ADR 0021, ADR 0023 "Zoom thresholds") ----------
+# Both are on-screen tile sizes, read against `on_screen_tile_px()`. A view
+# whose tile size varies across the screen re-tunes them for its own projection.
+
+## The tile size, in viewport pixels at the view's focus, at which world
+## select enters segment mode.
+func segment_zoom_activate_px() -> float:
+	return float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX)
+
+## The tile size below which segment mode is left again. Lower than the
+## activate value, so the band between them is the PRD's hysteresis.
+func segment_zoom_deactivate_px() -> float:
+	return float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
+
 ## Frame a single tile at `on_screen_tile_px`.
 func frame_tile(c: Vector2i, on_screen_tile_px: float) -> void:
 	frame_tiles([c], on_screen_tile_px)
