@@ -15,10 +15,12 @@ const TUTORIAL_SEGMENT := "s7_trans_canada_bow_a"
 const BUILD_CROSSING_TYPE := "overpass"
 ## The hint id (hints.json) that opening the map or build mode dismisses.
 const FIRST_STEP_HINT_ID := "first_step"
-## Opening camera framing: a tile on the tutorial highway, so the first view
-## shows the crossing site. Projected through `WorldRenderer.px_at_coord`.
+## Opening framing: a tile on the tutorial highway, so the first view shows
+## the crossing site, framed through the WorldView seam (ADR 0023).
 const CAMERA_FOCUS_COORD := Vector2i(13, 6)
-const CAMERA_ZOOM := 2.0
+## How large a tile reads on screen in the opening view, flat-to-flat. 48 px is
+## the 2D view's 24 px tile at the 2x camera zoom it has always opened at.
+const CAMERA_TILE_PX := 48.0
 const WORLD_SELECT_SCENE := preload("res://scenes/ui/WorldSelectMap.tscn")
 const CROSSING_CUE := preload("res://assets/audio/crossing_chime.wav")
 ## The milestone celebration reuses the crossing chime, a fifth higher (no new audio asset).
@@ -57,9 +59,14 @@ const INFO_LAYER := 6
 
 var sim: Simulation
 var _renderer: WorldRenderer
-## The player's world camera. The world-select controller drives it at segment
-## zoom and hands it back unchanged on the way out (ADR 0021).
+## The player's world camera (2D view). Only `_view` touches it after setup.
 var _camera: Camera2D
+## The one seam to the world view (ADR 0023): tile positions, picking and
+## framing all go through it. The world-select controller frames it at segment
+## zoom and hands the player's framing back unchanged on the way out (ADR 0021).
+var _view: WorldView
+## Which renderer `--renderer=` asked for (WorldView.RENDERER_*), read once in `_ready`.
+var renderer_choice := WorldView.DEFAULT_RENDERER
 var _world_select: WorldSelectController
 var _overlay: ConnectivityOverlay
 var _confirm_panel: ConfirmPanel
@@ -92,6 +99,12 @@ func _ready() -> void:
 	add_child(sim)
 	sim.load_world(TUTORIAL_SUB_AREA, _registries(), randi())
 
+	# The one place the renderer choice is read. Only the 2D view exists until
+	# C53 builds the 3D one; asking for 3D falls back to 2D with a warning.
+	renderer_choice = WorldView.renderer_from_args(OS.get_cmdline_user_args())
+	if renderer_choice != WorldView.RENDERER_2D and _debug:
+		_debug.warn("--renderer=%s is not built yet; using the 2D renderer." % renderer_choice)
+
 	_renderer = WorldRenderer.new()
 	_renderer.sim = sim
 	add_child(_renderer)
@@ -101,11 +114,11 @@ func _ready() -> void:
 	add_child(_overlay)   # draws over the renderer; hidden until segment mode
 
 	_camera = Camera2D.new()
-	# Must go through the renderer's projection: the hex basis is sheared, so
-	# raw `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
-	_camera.position = WorldRenderer.px_at_coord(CAMERA_FOCUS_COORD)
-	_camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
 	add_child(_camera)
+	_view = WorldView2D.new(_camera)
+	# Framed through the view: the hex basis is sheared, so raw
+	# `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
+	_view.frame_tile(CAMERA_FOCUS_COORD, CAMERA_TILE_PX)
 
 	_cue_player = AudioStreamPlayer.new()
 	_cue_player.stream = CROSSING_CUE
@@ -445,15 +458,14 @@ func _cheapest_crossing_tile_cost() -> int:
 	return maxi(cheapest, 0)
 
 ## Resolve a screen position to a segment of the loaded sub-area, or {}.
-## Picking is scoped to the rendered (loaded) sub-area. The viewport's canvas
-## transform carries the camera, so this is the point the player is looking at.
+## Picking is scoped to the rendered (loaded) sub-area, and resolved through the
+## world view, so it is the tile the player is looking at.
 func _pick_segment_at(screen_position: Vector2) -> Dictionary:
 	var segs: Array = _sub_area_segments(sim.active_sub_area_id)
 	if segs.is_empty():
 		return {}
-	var world_px: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_position
-	var id: String = SegmentPicker.segment_at_world_point(
-			segs, world_px, SEGMENT_PICK_RADIUS, sim.active_sub_area_id)
+	var id: String = SegmentPicker.segment_at_screen_point(
+			segs, _view, screen_position, SEGMENT_PICK_RADIUS, sim.active_sub_area_id)
 	if id.is_empty():
 		return {}
 	return _registries()["segments"].get(id, {})
@@ -506,7 +518,7 @@ func _enter_build_mode(segment_id: String, _sub_area_id: int) -> void:
 	_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
 
 func _try_toggle_build_tile() -> void:
-	var coord: Vector2i = _renderer.coord_at_px(_renderer.get_global_mouse_position())
+	var coord: Vector2i = _view.screen_to_tile(get_viewport().get_mouse_position())
 	_build_mode.toggle(coord)
 	_update_build_status_label()
 
@@ -600,7 +612,7 @@ func _open_world_select() -> void:
 		layer.add_child(_world_select)
 		add_child(layer)
 		_overlay.attach(_world_select)
-		_world_select.attach_world_camera(_camera, _sub_area_centre_px)
+		_world_select.attach_world_view(_view, _sub_area_tiles)
 		_world_select.attach_reserved_zones(_hud.top_zone_rects)
 		_world_select.segment_clicked.connect(_try_select_segment)
 		_world_select.attach_hover_picker(_pick_segment_at, _is_dangerous_tile)
@@ -630,11 +642,11 @@ func _crossings_in_sub_area(sub_area_id: int) -> int:
 			count += 1
 	return count
 
-## World-space centre of a sub-area for the world-select camera. Only the loaded
+## The tiles of a sub-area, for the world-select view to frame. Only the loaded
 ## sub-area exists as a live world — v0.1.0 is Bow Valley only, the one sub-area
 ## that starts unlocked — so every id frames the loaded world.
-func _sub_area_centre_px(_sub_area_id: int) -> Vector2:
-	return WorldRenderer.centre_px(sim.world.all_coords())
+func _sub_area_tiles(_sub_area_id: int) -> Array:
+	return sim.world.all_coords()
 
 func _on_animal_crossed(_crossing_id: String, _species_id: String) -> void:
 	_crossed_pending += 1
@@ -702,7 +714,7 @@ func _process(delta: float) -> void:
 		if _hud:
 			_hud.show_crossing_cue(crossed)
 	if _build_mode != null:
-		_renderer.build_hover = _renderer.coord_at_px(_renderer.get_global_mouse_position())
+		_renderer.build_hover = _view.screen_to_tile(get_viewport().get_mouse_position())
 		_update_build_status_label()
 
 func _log(msg: String) -> void:

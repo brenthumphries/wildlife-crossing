@@ -4,12 +4,10 @@
 class_name WorldRenderer
 extends Node2D
 
-const TILE_PX := 24.0
-## A tile's flat-to-flat width in this node's space: neighbouring centres are
-## TILE_PX apart, so the hex width across flats is TILE_PX too. On-screen tile
-## size is this times the camera zoom — the measure WorldSelectController's
-## segment-zoom thresholds use (ADR 0002, ADR 0021).
-const TILE_FLAT_TO_FLAT_PX := TILE_PX
+## Drawing size of a tile, for the radii of the placeholder shapes. Where a
+## tile is drawn comes from the 2D view's projection (`WorldView2D`), the
+## single source of truth behind the WorldView seam (ADR 0023).
+const TILE_PX := WorldView2D.TILE_PX
 ## Ghost-preview colors (build-review B4): a chosen-but-uncompleted span tile,
 ## a hovered tile the player could add, and a hovered tile that is not part
 ## of the segment / not coverable by the current crossing type. Distinct from
@@ -60,16 +58,16 @@ func _draw() -> void:
 	if sim == null or sim.world == null:
 		return
 	for c in sim.world.all_coords():
-		draw_circle(px_at_coord(c), TILE_PX * 0.45, tile_color(sim.world, c))
+		draw_circle(WorldView2D.px_at_coord(c), TILE_PX * 0.45, tile_color(sim.world, c))
 	for c in sim.infrastructure.coverage().keys():
-		draw_circle(px_at_coord(c), TILE_PX * 0.45, COLOR_COMPLETED_CROSSING)
+		draw_circle(WorldView2D.px_at_coord(c), TILE_PX * 0.45, COLOR_COMPLETED_CROSSING)
 	for c in segment_hover_tiles:
-		draw_circle(px_at_coord(c), TILE_PX * 0.5, COLOR_SEGMENT_HOVER)
+		draw_circle(WorldView2D.px_at_coord(c), TILE_PX * 0.5, COLOR_SEGMENT_HOVER)
 	if build_mode != null:
 		_draw_build_preview()
 	for a in sim.agents:
 		if a["alive"]:
-			draw_circle(px_at_coord(a["coord"]), TILE_PX * 0.25, Color.WHITE)
+			draw_circle(WorldView2D.px_at_coord(a["coord"]), TILE_PX * 0.25, Color.WHITE)
 
 ## The ghost preview: tiles already added to the in-progress span, plus a
 ## highlight on the hovered tile — green if clicking it would add a valid
@@ -77,13 +75,13 @@ func _draw() -> void:
 ## crossing type (ADR 0016 rules 1–2).
 func _draw_build_preview() -> void:
 	for c in hotspot_tiles(information, hotspot_area_id):
-		draw_arc(px_at_coord(c), TILE_PX * HOTSPOT_RING_RADIUS_FRACTION, 0.0, TAU,
+		draw_arc(WorldView2D.px_at_coord(c), TILE_PX * HOTSPOT_RING_RADIUS_FRACTION, 0.0, TAU,
 				HOTSPOT_RING_POINTS, COLOR_HOTSPOT, HOTSPOT_RING_WIDTH_PX)
 	for c in build_mode.chosen_tiles():
-		draw_circle(px_at_coord(c), TILE_PX * 0.45, COLOR_BUILD_CHOSEN)
+		draw_circle(WorldView2D.px_at_coord(c), TILE_PX * 0.45, COLOR_BUILD_CHOSEN)
 	var hover_valid := build_mode.is_selectable(build_hover) or build_mode.is_chosen(build_hover)
 	var hover_color := COLOR_BUILD_HOVER_VALID if hover_valid else COLOR_BUILD_HOVER_INVALID
-	draw_circle(px_at_coord(build_hover), TILE_PX * 0.5, hover_color)
+	draw_circle(WorldView2D.px_at_coord(build_hover), TILE_PX * 0.5, hover_color)
 
 ## The tiles to mark as corridor-study hotspots for `area_id`: the deadliest-first
 ## `hotspots` of the corridor study layer, read through `InformationManager.layer`.
@@ -96,35 +94,6 @@ static func hotspot_tiles(info: InformationManager, area_id: int) -> Array[Vecto
 	for h: Dictionary in layer.get("hotspots", []):
 		tiles.append(h["tile"])
 	return tiles
-
-## The centre of tile `c` in this node's local space. **The single source of
-## truth for the placeholder axial→pixel projection** — anything positioning
-## itself against the world view (the connectivity overlay, the camera) must
-## call this rather than reimplementing the transform. The basis is sheared, so
-## naive `coord * TILE_PX` lands in the wrong place and drifts further as `c.y`
-## grows.
-static func px_at_coord(c: Vector2i) -> Vector2:
-	return Vector2(c.x * TILE_PX + c.y * TILE_PX * 0.5, c.y * TILE_PX * 0.87)
-
-## The centre of the projected bounding box of `coords`, in this node's local
-## space: where to point a camera to frame a whole sub-area. ZERO when empty.
-static func centre_px(coords: Array) -> Vector2:
-	if coords.is_empty():
-		return Vector2.ZERO
-	var first := px_at_coord(coords[0])
-	var bounds := Rect2(first, Vector2.ZERO)
-	for c: Vector2i in coords:
-		bounds = bounds.expand(px_at_coord(c))
-	return bounds.get_center()
-
-## Inverse of `px_at_coord`: the tile coordinate under a point in this node's
-## local space (pass `get_global_mouse_position()` — a Node2D reports it
-## camera-aware). Inverts the sheared basis then rounds; exact enough for the
-## placeholder projection used for pointer-picking in segment mode.
-static func coord_at_px(p: Vector2) -> Vector2i:
-	var r := p.y / (TILE_PX * 0.87)
-	var q := (p.x - r * TILE_PX * 0.5) / TILE_PX
-	return Vector2i(roundi(q), roundi(r))
 
 ## The fill for tile `c` of `world` this season: seasonal terrain first, so a
 ## frozen river and a flooded bank read apart from the base river.

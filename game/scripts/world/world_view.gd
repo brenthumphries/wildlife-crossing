@@ -1,0 +1,53 @@
+## The one seam between the hex simulation and whatever draws it (ADR 0023):
+## where a tile sits in the world, which tile is under a screen point, and how
+## a sub-area is framed. Callers hold a WorldView and never a projection.
+@abstract
+class_name WorldView
+extends RefCounted
+
+## The launch option that picks the renderer, as a user argument after `--`
+## (`godot -- --renderer=3d`). Read once, by Main, through `renderer_from_args`.
+const RENDERER_ARG_PREFIX := "--renderer="
+const RENDERER_2D := "2d"
+const RENDERER_3D := "3d"
+const DEFAULT_RENDERER := RENDERER_2D
+const RENDERERS: Array[String] = [RENDERER_2D, RENDERER_3D]
+
+## The world-space position of the centre of tile `c`. A 2D view answers on
+## the z = 0 plane; a 3D view answers on the tile's top surface.
+@abstract func tile_to_world(c: Vector2i) -> Vector3
+
+## The tile under `screen_position`, given in viewport pixels (what
+## `get_viewport().get_mouse_position()` and GUI events report).
+@abstract func screen_to_tile(screen_position: Vector2) -> Vector2i
+
+## Frame the tiles `coords` (a sub-area) so that a tile reads as
+## `on_screen_tile_px` pixels flat-to-flat at the centre of the view. An empty
+## `coords` keeps the current centre and only sets the scale.
+@abstract func frame_tiles(coords: Array, on_screen_tile_px: float) -> void
+
+## How large a tile reads on screen right now, flat-to-flat in viewport
+## pixels, at the centre of the view. The measure the segment-zoom thresholds
+## use (ADR 0002, ADR 0021); a perspective view takes it at its focus point.
+@abstract func on_screen_tile_px() -> float
+
+## An opaque snapshot of the current framing, for `restore_framing`.
+@abstract func capture_framing() -> Dictionary
+
+## Put back a framing taken with `capture_framing`, exactly.
+@abstract func restore_framing(framing: Dictionary) -> void
+
+## Frame a single tile at `on_screen_tile_px`.
+func frame_tile(c: Vector2i, on_screen_tile_px: float) -> void:
+	frame_tiles([c], on_screen_tile_px)
+
+## The renderer named by `--renderer=<name>` in `user_args`, or
+## DEFAULT_RENDERER when the option is absent or names no known renderer.
+## The last occurrence wins. Pure, so the launch contract is in the suite.
+static func renderer_from_args(user_args: PackedStringArray) -> String:
+	var choice := DEFAULT_RENDERER
+	for arg in user_args:
+		if arg.begins_with(RENDERER_ARG_PREFIX):
+			var value := arg.substr(RENDERER_ARG_PREFIX.length()).to_lower()
+			choice = value if RENDERERS.has(value) else DEFAULT_RENDERER
+	return choice
