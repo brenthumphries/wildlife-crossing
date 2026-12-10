@@ -19,10 +19,10 @@ const FIRST_STEP_HINT_ID := "first_step"
 ## play area instead (`_frame_play_area`), because the loaded sub-area is not centred on it.
 const CAMERA_FOCUS_COORD := Vector2i(13, 6)
 ## The largest a tile reads on screen in the opening view, flat-to-flat. 48 px is
-## the 2D view's 24 px tile at the 2x camera zoom it has always opened at.
+## the old 2D view's 24 px tile at the 2x camera zoom it always opened at.
 const CAMERA_TILE_PX := 48.0
 ## The smallest the opening view makes a tile: where the play area does not fit, the view stays
-## readable and centred on it rather than shrinking it to a speck. 24 px is the 2D view's 1x.
+## readable and centred on it rather than shrinking it to a speck. 24 px is the old 2D view's 1x.
 const CAMERA_TILE_PX_MIN := 24.0
 const WORLD_SELECT_SCENE := preload("res://scenes/ui/WorldSelectMap.tscn")
 const CROSSING_CUE := preload("res://assets/audio/crossing_chime.wav")
@@ -62,23 +62,14 @@ const INFO_LAYER := 6
 const PAUSE_LAYER := 7
 
 var sim: Simulation
-## The 2D renderer, or null when the 3D one was chosen.
-var _renderer: WorldRenderer
-## The 3D renderer (`--renderer=3d`), or null in 2D.
+## The world renderer: hex prisms, models, agents and overlays (ADR 0023).
 var _renderer_3d: WorldRenderer3D
-## The player's world camera (2D view). Only `_view` touches it after setup.
-var _camera: Camera2D
-## The orbit camera (3D view). Only `_view` frames it; Main gates its input.
+## The orbit camera. Only `_view` frames it; Main gates its input.
 var _rig: CameraRig3D
 ## The one seam to the world view (ADR 0023): tile positions, picking and
 ## framing all go through it. The world-select controller frames it at segment
 ## zoom and hands the player's framing back unchanged on the way out (ADR 0021).
 var _view: WorldView
-## Which renderer `--renderer=` asked for (WorldView.RENDERER_*), read once in `_ready`.
-var renderer_choice := WorldView.DEFAULT_RENDERER
-## Set before Main enters the tree to pick a renderer without a launch option
-## (the boot test does). Empty reads `--renderer=` as usual.
-var renderer_override := ""
 var _world_select: WorldSelectController
 var _overlay: ConnectivityOverlay
 var _confirm_panel: ConfirmPanel
@@ -124,20 +115,12 @@ func _ready() -> void:
 	add_child(sim)
 	sim.load_world(TUTORIAL_SUB_AREA, _registries(), randi())
 
-	# The one place the renderer choice is read (ADR 0023: 3D behind a flag,
-	# 2D the default until parity).
-	renderer_choice = renderer_override if not renderer_override.is_empty() \
-			else WorldView.renderer_from_args(LaunchArgs.user_args())
-
 	if PerfProbe.enabled():
 		add_child(PerfProbe.new())
 
 	_overlay = ConnectivityOverlay.new()
 	_overlay.setup(sim.world, sim.graph, _sub_area_segments(TUTORIAL_SUB_AREA))
-	if renderer_choice == WorldView.RENDERER_3D:
-		_build_3d_view()
-	else:
-		_build_2d_view()
+	_build_3d_view()
 	_build_input_router()
 
 	_cue_player = AudioStreamPlayer.new()
@@ -252,18 +235,8 @@ func _ready() -> void:
 	else:
 		_hint_coach.notify(HintCoach.EVENT_GAME_STARTED)
 
-## The 2D view: the placeholder circle renderer, the overlay over it, a Camera2D.
-func _build_2d_view() -> void:
-	_renderer = WorldRenderer.new()
-	_renderer.sim = sim
-	add_child(_renderer)
-	add_child(_overlay)   # draws over the renderer; hidden until segment mode
-	_camera = Camera2D.new()
-	add_child(_camera)
-	_view = WorldView2D.new(_camera)
-
-## The 3D view (`--renderer=3d`): hex prisms and agents under an orbit camera
-## kept over the loaded sub-area. The UI's CanvasLayers draw over it unchanged.
+## The world view: hex prisms and agents under an orbit camera kept over the
+## loaded sub-area (ADR 0023; the only view since C63). The UI's CanvasLayers draw over it unchanged.
 func _build_3d_view() -> void:
 	_renderer_3d = WorldRenderer3D.new()
 	_renderer_3d.name = "World3D"
@@ -274,15 +247,10 @@ func _build_3d_view() -> void:
 	add_child(_rig)
 	_view = WorldView3D.new(_rig, _renderer_3d.terrain)
 	(_view as WorldView3D).bound_to(sim.world.all_coords())
-	# The connectivity overlay keeps its signals, state and cached scores (they
-	# drive hints and the heat), but its 2D drawing is parked under a hidden
-	# layer; WorldOverlays3D draws the heat on the terrain.
+	# The connectivity overlay keeps the signals, state and cached scores (they
+	# drive hints and the heat); WorldOverlays3D draws the heat on the terrain.
 	_renderer_3d.connectivity_overlay = _overlay
-	var parked := CanvasLayer.new()
-	parked.name = "Overlay2DParked"
-	parked.visible = false
-	add_child(parked)
-	parked.add_child(_overlay)
+	add_child(_overlay)
 
 ## Create the input router and connect its intents.
 func _build_input_router() -> void:
@@ -366,17 +334,13 @@ func _on_input_router_cancelled() -> void:
 	elif _build_mode != null:
 		_cancel_build()
 
-## The world view in use, 2D or 3D.
+## The world view in use.
 func world_view() -> WorldView:
 	return _view
 
-## Set `property` on whichever renderer is drawing (both carry the same
-## build-preview and hover properties).
+## Set a build-preview or hover `property` on the renderer.
 func _set_on_renderer(property: StringName, value: Variant) -> void:
-	if _renderer != null:
-		_renderer.set(property, value)
-	if _renderer_3d != null:
-		_renderer_3d.set(property, value)
+	_renderer_3d.set(property, value)
 
 func _registries() -> Dictionary:
 	var r := get_node_or_null("/root/SpeciesRegistry")

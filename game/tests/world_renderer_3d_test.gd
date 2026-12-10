@@ -51,13 +51,13 @@ func test_wall_normals_point_outward_and_level() -> void:
 
 # --- fills -------------------------------------------------------------------
 
-func test_tiles_take_the_2d_tile_color_and_crossings_gold() -> void:
+func test_tiles_take_the_palette_tile_color_and_crossings_gold() -> void:
 	var world := _fixture_world()
 	var coords := world.all_coords()
 	var a: Vector2i = coords[0]
 	var b: Vector2i = coords[1]
-	assert_eq(WorldRenderer3D.tile_fill(world, {}, a), WorldRenderer.tile_color(world, a))
-	assert_eq(WorldRenderer3D.tile_fill(world, { b: true }, b), WorldRenderer.COLOR_COMPLETED_CROSSING)
+	assert_eq(WorldRenderer3D.tile_fill(world, {}, a), TilePalette.tile_color(world, a))
+	assert_eq(WorldRenderer3D.tile_fill(world, { b: true }, b), TilePalette.COLOR_COMPLETED_CROSSING)
 
 # --- agents ------------------------------------------------------------------
 
@@ -86,14 +86,12 @@ func test_tick_fraction_stays_between_zero_and_one() -> void:
 
 # --- boot --------------------------------------------------------------------
 
-## `--renderer=3d` loads Bow Valley as prisms under the orbit camera without
-## errors; the UI layers are unchanged.
+## Main, with no launch option, loads Bow Valley as prisms under the orbit
+## camera without errors (3D is the only renderer since C63); the UI layers are unchanged.
 func test_main_boots_bow_valley_in_3d() -> void:
 	var main: Main = MAIN_SCENE.instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	add_child_autofree(main)
 	await wait_process_frames(3)
-	assert_eq(main.renderer_choice, WorldView.RENDERER_3D)
 	assert_true(main.world_view() is WorldView3D)
 	var renderer := main.get_node("World3D") as WorldRenderer3D
 	assert_not_null(renderer)
@@ -106,14 +104,14 @@ func test_main_boots_bow_valley_in_3d() -> void:
 	var layers := main.find_children("*", "CanvasLayer", false, false)
 	assert_gt(layers.size(), 1, "the HUD and modals stay on CanvasLayers")
 
-func test_main_still_boots_in_2d_by_default() -> void:
+## The connectivity overlay is a plain node under Main now that it draws nothing
+## itself (C63); its heat is WorldOverlays3D's decals.
+func test_main_keeps_the_connectivity_overlay_as_a_plain_child() -> void:
 	var main: Main = MAIN_SCENE.instantiate()
 	add_child_autofree(main)
 	await wait_process_frames(2)
-	assert_eq(main.renderer_choice, WorldView.DEFAULT_RENDERER)
-	assert_eq(WorldView.DEFAULT_RENDERER, WorldView.RENDERER_2D)
-	assert_true(main.world_view() is WorldView2D)
-	assert_null(main.get_node_or_null("World3D"))
+	assert_null(main.get_node_or_null("Overlay2DParked"), "no hidden 2D layer")
+	assert_eq(main._overlay.get_parent(), main, "the connectivity overlay is a plain child of Main")
 
 # --- Blender models (C57) ----------------------------------------------------
 

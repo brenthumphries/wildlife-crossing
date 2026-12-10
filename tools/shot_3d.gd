@@ -1,4 +1,4 @@
-## Screenshot the 3D renderer (C53): boots Main with `--renderer=3d`, poses the
+## Screenshot the 3D renderer (C53): boots Main (3D is the only view since C63), poses the
 ## orbit camera in a few named framings and saves each as a PNG. Needs a
 ## window (a GPU), so it is a Mac-side check, not a CI step.
 ##
@@ -23,7 +23,6 @@ func _initialize() -> void:
 func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	var main: Main = load(MAIN_SCENE).instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	root.add_child(main)
 	await _frames(SETTLE_FRAMES)
 	var view: WorldView3D = main.world_view()

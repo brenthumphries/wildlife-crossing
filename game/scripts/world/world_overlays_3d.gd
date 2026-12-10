@@ -21,15 +21,15 @@ const PRIORITY_SEGMENT := 2
 const PRIORITY_BUILD := 3
 const PRIORITY_RING := 4
 const PRIORITY_OUTLINE := 5
-## 3D-only legibility (C65). The 2D constants stay as they are; under the season grade and
-## over forest they were too faint, so 3D draws stronger fills and white-edged outlines.
-## Chosen build tiles: a bright blue (2D's meaning), near opaque, outlined.
+## Legibility (C65): under the season grade and over forest the TilePalette fills were too
+## faint, so the overlays draw stronger fills and white-edged outlines.
+## Chosen build tiles: a bright blue (TilePalette.COLOR_BUILD_CHOSEN's meaning), near opaque, outlined.
 const COLOR_CHOSEN_3D := Color(0.20, 0.45, 1.0, 0.92)
-## Segment hover: the same violet as 2D, raised in strength and outlined.
+## Segment hover: TilePalette's violet, raised in strength and outlined.
 const COLOR_SEGMENT_3D := Color(0.72, 0.38, 1.0, 0.85)
 const COLOR_OUTLINE := Color(1.0, 1.0, 1.0, 0.95)
 const OUTLINE_WIDTH := 0.10
-## A completed overpass: the gold 2D draws, laid along the span so the pieces read as one line.
+## A completed overpass: the completed-crossing gold, laid along the span so the pieces read as one line.
 const COLOR_SPAN_3D := Color(0.95, 0.78, 0.18, 0.62)
 const SPAN_TYPE := "overpass"
 ## Added to the heat's alpha (the PRD's 40% disappears under a season grade at wide framing).
@@ -107,7 +107,19 @@ static func hover_color(mode: BuildMode, world: WorldData, hover: Vector2i) -> V
 	if mode == null or world == null or not world.has_tile(hover):
 		return null
 	var valid := mode.is_selectable(hover) or mode.is_chosen(hover)
-	return WorldRenderer.COLOR_BUILD_HOVER_VALID if valid else WorldRenderer.COLOR_BUILD_HOVER_INVALID
+	return TilePalette.COLOR_BUILD_HOVER_VALID if valid else TilePalette.COLOR_BUILD_HOVER_INVALID
+
+## The tiles to mark as corridor-study hotspots for `area_id`: the deadliest-first
+## `hotspots` of the corridor study layer, read through `InformationManager.layer`.
+## Empty when `info` is null or the study is not held for that area.
+static func hotspot_tiles(info: InformationManager, area_id: int) -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
+	if info == null:
+		return tiles
+	var layer: Dictionary = info.layer(InformationManager.CORRIDOR_STUDY, area_id)
+	for h: Dictionary in layer.get("hotspots", []):
+		tiles.append(h["tile"])
+	return tiles
 
 ## `coords` that are on the board, in order.
 static func on_board(world: WorldData, coords: Array) -> Array[Vector2i]:
@@ -175,8 +187,8 @@ func _update_rings() -> void:
 	var coords: Array[Vector2i] = []
 	if renderer.build_mode != null:
 		coords = on_board(renderer.sim.world,
-				WorldRenderer.hotspot_tiles(renderer.information, renderer.hotspot_area_id))
-	_fill(_rings, coords, WorldRenderer.COLOR_HOTSPOT, 4)
+				hotspot_tiles(renderer.information, renderer.hotspot_area_id))
+	_fill(_rings, coords, TilePalette.COLOR_HOTSPOT, 4)
 
 ## Draw `coords` on `layer`, one decal each; `color` is one Color for all or an Array per tile.
 func _fill(layer: MultiMeshInstance3D, coords: Array, color: Variant, step: int,

@@ -7,7 +7,7 @@ extends WorldView
 
 const HEX := SimulationConstants.HEX_FLAT_TO_FLAT
 ## Rows of the pointy-top layout sit sqrt(3)/2 of a tile apart and half a tile
-## sheared, so the prisms tile with no gap (the 2D view rounds this to 0.87).
+## sheared, so the prisms tile with no gap.
 const ROW_STEP := 0.8660254037844386
 const ROW_SHEAR := 0.5
 ## A ray this close to level is treated as never reaching the ground. The

@@ -1,11 +1,10 @@
-## Screenshot the touch paths (C45): boots Main in one renderer, pushes
+## Screenshot the touch paths (C45): boots Main, pushes
 ## synthetic touch events through the root viewport (the same path a phone's
 ## touches take) and saves a PNG after each gesture, with a ring where the
 ## finger is. Needs a window (a GPU), so it is a Mac-side check, not a CI step.
 ##
-## Run from the repo root, once per renderer:
-##   godot --path game -s ../tools/shot_touch.gd -- --renderer=2d --out=docs/plan/sprint/shots/C45
-##   godot --path game -s ../tools/shot_touch.gd -- --renderer=3d --out=docs/plan/sprint/shots/C45
+## Run from the repo root:
+##   godot --path game -s ../tools/shot_touch.gd -- --out=docs/plan/sprint/shots/C45
 extends SceneTree
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
@@ -17,7 +16,8 @@ const FINGER_RING_RADIUS := 22.0
 const FINGER_RING_COLOR := Color(1.0, 1.0, 1.0, 0.9)
 
 var _out_dir := "docs/plan/sprint/shots/C45"
-var _renderer := WorldView.RENDERER_2D
+## Prefix for output files; "3d" since the 2D renderer was removed (C63).
+var _renderer := "3d"
 var _fingers: Array[Vector2] = []
 var _marker: Control
 
@@ -25,14 +25,11 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out_dir = arg.substr("--out=".length())
-		elif arg.begins_with("--renderer="):
-			_renderer = arg.substr("--renderer=".length())
 	_run.call_deferred()
 
 func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	var main: Main = load(MAIN_SCENE).instantiate()
-	main.renderer_override = _renderer
 	root.add_child(main)
 	_add_marker_layer()
 	await _frames(SETTLE_FRAMES)
@@ -92,11 +89,7 @@ func _road_screen_point(main: Main) -> Vector2:
 	var view := main.world_view()
 	for t: Array in seg.get("tiles", []):
 		var c := Vector2i(int(t[0]), int(t[1]))
-		var screen: Vector2
-		if view is WorldView3D:
-			screen = (view as WorldView3D).rig.camera.unproject_position(view.tile_to_world(c))
-		else:
-			screen = root.get_canvas_transform() * WorldView2D.px_at_coord(c)
+		var screen := (view as WorldView3D).rig.camera.unproject_position(view.tile_to_world(c))
 		if root.get_visible_rect().has_point(screen) and not main._pick_segment_at(screen).is_empty():
 			return screen
 	print("C45 shot: no tutorial-road tile on screen")

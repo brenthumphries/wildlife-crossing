@@ -43,7 +43,6 @@ func test_launch_args_choose_the_quality() -> void:
 
 func test_the_renderer_follows_season_changed() -> void:
 	var main: Main = MAIN_SCENE.instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	add_child_autofree(main)
 	await wait_frames(2)
 	var rend := _renderer(main)
@@ -60,7 +59,6 @@ func test_the_renderer_follows_season_changed() -> void:
 
 func test_all_terrain_draws_with_the_one_shared_material() -> void:
 	var main: Main = MAIN_SCENE.instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	add_child_autofree(main)
 	await wait_frames(2)
 	var rend := _renderer(main)
@@ -72,7 +70,6 @@ func test_all_terrain_draws_with_the_one_shared_material() -> void:
 
 func test_setting_quality_toggles_the_sun_shadow() -> void:
 	var main: Main = MAIN_SCENE.instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	add_child_autofree(main)
 	await wait_frames(2)
 	var rend := _renderer(main)
@@ -83,7 +80,6 @@ func test_setting_quality_toggles_the_sun_shadow() -> void:
 
 func test_a_load_puts_the_renderer_on_the_loaded_season() -> void:
 	var main: Main = MAIN_SCENE.instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	add_child_autofree(main)
 	await wait_process_frames(2)
 	var rend := _renderer(main)

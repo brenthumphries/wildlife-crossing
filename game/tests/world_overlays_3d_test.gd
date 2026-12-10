@@ -190,8 +190,8 @@ func test_heat_draws_on_the_terrain_in_the_scene() -> void:
 	assert_eq(_count(_layer(r, "Heat")), 0, "clears when segment mode ends")
 
 func test_ramp_stays_legible_under_every_light_level_over_every_terrain() -> void:
-	var fills: Array[Color] = [WorldRenderer.COLOR_FOREST, WorldRenderer.COLOR_ALPINE,
-			WorldRenderer.COLOR_OTHER, WorldRenderer.COLOR_FROZEN_RIVER, WorldRenderer.COLOR_FLOODED]
+	var fills: Array[Color] = [TilePalette.COLOR_FOREST, TilePalette.COLOR_ALPINE,
+			TilePalette.COLOR_OTHER, TilePalette.COLOR_FROZEN_RIVER, TilePalette.COLOR_FLOODED]
 	var a := ConnectivityOverlay.OVERLAY_OPACITY
 	for fill in fills:
 		for light: float in LIGHT_LEVELS:
@@ -220,8 +220,8 @@ func _luma(c: Color) -> float:
 func test_hover_is_green_for_a_span_tile_red_elsewhere_and_absent_off_the_board() -> void:
 	var sim := _sim()
 	var mode := _build_mode(sim)
-	assert_eq(WorldOverlays3D.hover_color(mode, sim.world, HOT_TILE), WorldRenderer.COLOR_BUILD_HOVER_VALID)
-	assert_eq(WorldOverlays3D.hover_color(mode, sim.world, Vector2i(0, 0)), WorldRenderer.COLOR_BUILD_HOVER_INVALID)
+	assert_eq(WorldOverlays3D.hover_color(mode, sim.world, HOT_TILE), TilePalette.COLOR_BUILD_HOVER_VALID)
+	assert_eq(WorldOverlays3D.hover_color(mode, sim.world, Vector2i(0, 0)), TilePalette.COLOR_BUILD_HOVER_INVALID)
 	assert_null(WorldOverlays3D.hover_color(mode, sim.world, Vector2i(900, 900)))
 	assert_null(WorldOverlays3D.hover_color(null, sim.world, HOT_TILE), "no build mode, no preview")
 
@@ -237,7 +237,7 @@ func test_build_preview_shows_chosen_tiles_and_the_hover_in_the_scene() -> void:
 	await wait_process_frames(2)
 	assert_eq(_count(_layer(r, "BuildChosen")), 1)
 	assert_eq(_count(_layer(r, "BuildHover")), 1)
-	assert_eq(_shown(r, "BuildHover")[0]["color"], WorldRenderer.COLOR_BUILD_HOVER_VALID)
+	assert_eq(_shown(r, "BuildHover")[0]["color"], TilePalette.COLOR_BUILD_HOVER_VALID)
 	var chosen: Vector3 = _shown(r, "BuildChosen")[0]["origin"]
 	assert_almost_eq(chosen.y, r.terrain.top(HOT_TILE) + r.rise_at(HOT_TILE) + WorldOverlays3D.DECAL_LIFT + 2 * WorldOverlays3D.LAYER_STEP, 1e-4)
 	r.build_mode = null
@@ -293,14 +293,13 @@ func test_hotspot_rings_mark_hotspot_tiles_in_build_mode_only() -> void:
 	await wait_process_frames(2)
 	var rings := _layer(r, "HotspotRings")
 	assert_eq(_count(rings), 1)
-	assert_eq(_shown(r, "HotspotRings")[0]["color"], WorldRenderer.COLOR_HOTSPOT)
+	assert_eq(_shown(r, "HotspotRings")[0]["color"], TilePalette.COLOR_HOTSPOT)
 	assert_almost_eq(_shown(r, "HotspotRings")[0]["origin"].x, WorldView3D.tile_centre(HOT_TILE).x, 1e-4)
 
 # --- through the seam, at every allowed tilt ---------------------------------------------
 
 func test_every_decal_is_in_front_of_the_camera_and_above_its_tile_at_every_tilt() -> void:
 	var main: Main = preload("res://scenes/Main.tscn").instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	add_child_autofree(main)
 	await wait_process_frames(3)
 	var view: WorldView3D = main.world_view()

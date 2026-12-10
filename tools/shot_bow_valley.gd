@@ -1,4 +1,4 @@
-## Screenshot the re-fitted Bow Valley (C51) in the 2D and 3D views: the whole
+## Screenshot the re-fitted Bow Valley (C51) in the 3D view (2D until C63): the whole
 ## window, then a closer look at Banff, with the derived segments on screen.
 ## Needs a window.
 ##
@@ -26,9 +26,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
-	for mode: Array in [["2d", WorldView.RENDERER_2D], ["3d", WorldView.RENDERER_3D]]:
+	for mode: Array in [["3d"]]:   # the 2D view was removed in C63
 		var main: Main = load(MAIN_SCENE).instantiate()
-		main.renderer_override = mode[1]
 		root.add_child(main)
 		await _frames(SETTLE_FRAMES)
 		main.sim.time.set_speed(0.0)

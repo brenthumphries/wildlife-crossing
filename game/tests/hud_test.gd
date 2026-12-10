@@ -466,12 +466,12 @@ func _panel_over(terrain: Color) -> Color:
 
 func _map_backings() -> Dictionary:
 	return {
-		"forest": WorldRenderer.COLOR_FOREST,
-		"alpine": WorldRenderer.COLOR_ALPINE,
-		"other": WorldRenderer.COLOR_OTHER,
-		"impassable": WorldRenderer.COLOR_IMPASSABLE,
-		"hazard": WorldRenderer.COLOR_HAZARD,
-		"flooded": WorldRenderer.COLOR_FLOODED,
+		"forest": TilePalette.COLOR_FOREST,
+		"alpine": TilePalette.COLOR_ALPINE,
+		"other": TilePalette.COLOR_OTHER,
+		"impassable": TilePalette.COLOR_IMPASSABLE,
+		"hazard": TilePalette.COLOR_HAZARD,
+		"flooded": TilePalette.COLOR_FLOODED,
 		"backdrop": BACKDROP_COLOR,
 	}
 
@@ -493,13 +493,13 @@ func test_text_colours_reach_4_5_to_1_over_every_non_ice_backing() -> void:
 func test_text_colours_reach_3_to_1_over_frozen_ice() -> void:
 	for text_name: String in _text_colours():
 		var text: Color = _text_colours()[text_name]
-		var ratio: float = _contrast_ratio(text, _panel_over(WorldRenderer.COLOR_FROZEN_RIVER))
+		var ratio: float = _contrast_ratio(text, _panel_over(TilePalette.COLOR_FROZEN_RIVER))
 		assert_gte(ratio, ARC_MIN_RATIO, "%s text over frozen ice is %.2f:1" % [text_name, ratio])
 
 func test_migration_arc_reaches_3_to_1_over_every_backing() -> void:
 	var arc: Color = SeasonCalendar.MIGRATION_COLOR
 	var backings: Dictionary = _map_backings()
-	backings["frozen"] = WorldRenderer.COLOR_FROZEN_RIVER
+	backings["frozen"] = TilePalette.COLOR_FROZEN_RIVER
 	for terrain_name: String in backings:
 		var ratio: float = _contrast_ratio(arc, _panel_over(backings[terrain_name]))
 		assert_gte(ratio, ARC_MIN_RATIO, "migration arc over %s is %.2f:1" % [terrain_name, ratio])

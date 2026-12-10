@@ -1,7 +1,7 @@
 ## Screenshot world select at a list of on-screen tile sizes, in 2D or 3D (C56 threshold tuning). Needs a window.
 ##
 ## Run from the repo root:
-##   godot --path game -s ../tools/shot_world_select.gd -- --renderer=3d --px=12,16,20 --out=docs/plan/sprint/shots/C56
+##   godot --path game -s ../tools/shot_world_select.gd -- --px=12,16,20 --out=docs/plan/sprint/shots/C56
 ## Each shot is named `<renderer>-<px>px[-tilt-<name>].png`. `--tilts` adds the three tilt limits in 3D.
 ## `--pinch` also drives the zoom by synthetic pinch factors through the touch path and records
 ## each step's measured tile size and mode in `<out>/pinch-<renderer>.txt`.
@@ -18,7 +18,8 @@ const FAR_ROW_PX := 120.0
 const NEAR_ROW_MARGIN_PX := 20.0
 
 var _out_dir := "docs/plan/sprint/shots/C56"
-var _renderer := WorldView.RENDERER_3D
+## Prefix for output files; "3d" since the 2D renderer was removed (C63).
+var _renderer := "3d"
 var _px: Array[float] = []
 var _tilts := false
 var _pinch := false
@@ -27,8 +28,6 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out_dir = arg.substr("--out=".length())
-		elif arg.begins_with("--renderer="):
-			_renderer = arg.substr("--renderer=".length())
 		elif arg.begins_with("--px="):
 			for v in arg.substr("--px=".length()).split(","):
 				_px.append(float(v))
@@ -41,7 +40,6 @@ func _initialize() -> void:
 func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	var main: Main = load(MAIN_SCENE).instantiate()
-	main.renderer_override = _renderer
 	root.add_child(main)
 	await _frames(SETTLE_FRAMES)
 	main.sim.time.set_speed(0.0)
