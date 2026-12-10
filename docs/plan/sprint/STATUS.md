@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T20:24-06:00. 26 done, 3 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T20:55-06:00. 27 done, 2 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -37,7 +37,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T20:24-06:00. 26 done, 3 ope
 | C65 3D polish before the default: season look after a load, and the four legibility gaps V22 found | 3d | 2 | done | #178 |  |
 | Q14 Cut decision: what ships in v0.3.0 and whether 3D becomes the default | release | 1 | done | #180 |  |
 | C63 Make 3D the default renderer and remove the 2D renderer | 3d | 3 | done | #181 |  |
-| V23 Release regression: full suite, six exports, desktop smoke boots, simulator and emulator runs | release | 1 | open |  |  |
+| V23 Release regression: full suite, six exports, desktop smoke boots, simulator and emulator runs | release | 1 | done | #182 |  |
 | D12 Write the v0.3.0 release notes and amend the docs ADR 0023 names | release | 1 | open |  |  |
 | B10 Open the release-candidate pull request into main and write the review brief | release | 1 | open |  |  |
 
