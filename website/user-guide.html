@@ -99,7 +99,7 @@
         </tr>
         <tr>
           <th scope="row">Milestone track</th>
-          <td>Bottom right. A compact "Corridor <em>n</em>/12" counter. Click it
+          <td>Bottom right. A compact "Corridor <em>n</em>/12" counter. Click or tap it
             for the full list.</td>
         </tr>
       </tbody>
@@ -113,10 +113,30 @@
         <tr><th scope="row"><kbd>Space</kbd></th><td>Pause and resume.</td></tr>
         <tr><th scope="row"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></th><td>Set speed to 1×, 2×, or 4×.</td></tr>
         <tr><th scope="row"><kbd>Esc</kbd></th><td>Back out of whatever you're in. In selection mode it cancels the whole thing without committing anything.</td></tr>
-        <tr><th scope="row">Scroll / <kbd>+</kbd> <kbd>−</kbd></th><td>Zoom continuously. There are no separate map screens — you just zoom in.</td></tr>
+        <tr><th scope="row">Scroll wheel, trackpad pinch</th><td>Zoom continuously. There are no separate map screens — you just zoom in.</td></tr>
         <tr><th scope="row">Drag, arrows, screen edge</th><td>Pan. Panning never gets blocked, even with a panel open.</td></tr>
+        <tr><th scope="row">Right-drag, <kbd>Q</kbd> <kbd>E</kbd></th><td>Rotate the view around the valley.</td></tr>
+        <tr><th scope="row">Middle-drag</th><td>Tilt the camera, from a low view across the slopes to one looking straight down.</td></tr>
       </tbody>
     </table>
+
+    <table class="key-table">
+      <caption>On a phone or tablet</caption>
+      <tbody>
+        <tr><th scope="row">Tap</th><td>Does what a click does.</td></tr>
+        <tr><th scope="row">Long-press</th><td>Shows what's under your finger, the way hovering does with a mouse.</td></tr>
+        <tr><th scope="row">One-finger drag</th><td>Pan.</td></tr>
+        <tr><th scope="row">Pinch</th><td>Zoom.</td></tr>
+        <tr><th scope="row">Two-finger twist</th><td>Rotate.</td></tr>
+        <tr><th scope="row">Two fingers up or down</th><td>Tilt.</td></tr>
+        <tr><th scope="row">Two-finger tap</th><td>Back out, like <kbd>Esc</kbd>.</td></tr>
+      </tbody>
+    </table>
+    <p>
+      On a phone, on-screen <em>Confirm</em>, <em>Cancel</em>, and <em>Exit</em>
+      buttons stand in for the keyboard shortcuts, and a <em>Menu</em> button
+      opens the rest. The phone versions are still in testing.
+    </p>
 
     <div class="callout">
       <span class="callout__title">Pause is free</span>
@@ -141,7 +161,7 @@
 
     <p>
       A contiguous run of compatible terrain is a
-      <a href="encyclopedia/patch.html">patch</a>. Click one with the
+      <a href="encyclopedia/patch.html">patch</a>. Click or tap one with the
       <em>Inspect</em> tool and you'll get a habitat-quality band. Quality comes
       from four things: how suitable the terrain is, how big the patch is, how
       well it connects to other patches, and how much of its perimeter is pressed
@@ -254,27 +274,28 @@
     <h2>Choosing a segment and building</h2>
 
     <p>
-      Click <em>Add crossing</em> in the toolbar. This puts you in selection mode.
+      Click or tap <em>Add crossing</em> in the toolbar. This puts you in selection mode.
     </p>
 
     <ol>
       <li>
-        <strong>Zoom in.</strong> Keep scrolling until the hexes are large enough
+        <strong>Zoom in.</strong> Keep scrolling (or pinching) until the hexes are large enough
         for segment detail to switch on. You'll know it happened because the
         <strong>connectivity overlay</strong> appears — a soft orange-to-teal
         wash where orange is badly fragmented and teal is well connected. The
         three worst segments in view pulse gently.
       </li>
       <li>
-        <strong>Hover a road.</strong> Only impassable or hazardous segments can
-        be selected. Hovering plain terrain does nothing; hovering a valid segment
-        highlights it.
+        <strong>Hover a road</strong> (long-press on a phone). Only impassable or
+        hazardous segments can be selected. Hovering plain terrain does nothing;
+        hovering a valid segment highlights it.
       </li>
       <li>
-        <strong>Click it.</strong> A confirmation panel opens with the segment's
-        name, your current budget, and a one-line note about what it would do for
-        connectivity. Clicking outside the panel, or pressing <kbd>Esc</kbd>,
-        cancels without spending anything.
+        <strong>Click or tap it.</strong> A confirmation panel opens with the
+        segment's name, your current budget, and a one-line note about what it
+        would do for connectivity. Clicking outside the panel, pressing
+        <kbd>Esc</kbd>, or tapping <em>Cancel</em> backs out without spending
+        anything.
       </li>
       <li>
         <strong>Build.</strong> Confirming takes you to construction. An overpass
@@ -421,7 +442,7 @@
     <div class="site-footer__cols">
       <div>
         <h2>Wildlife Crossing</h2>
-        <p>A cozy ecosystem simulation built in Godot 4. Desktop, single-player, offline.</p>
+        <p>A cozy ecosystem simulation built in Godot 4. Desktop now, phones soon. Single-player, offline.</p>
       </div>
       <div>
         <h2>Pages</h2>

@@ -51,10 +51,14 @@ The website should feel like the game: warm, naturalistic, slightly hand-made.
 
 - **Palette**: earthy greens, warm tans, soft sky blues. Avoid sterile whites
   and harsh blacks.
-- **Typography**: a humanist sans-serif for body copy, a pixel or display font
-  for headings (self-hosted). Keep the type scale simple — 3 sizes maximum.
-- **Pixel art**: use game sprites and screenshots liberally. Render at 2× or
-  3× scale using `image-rendering: pixelated` so they stay crisp.
+- **Typography**: a humanist sans-serif for body copy, a display font for
+  headings (self-hosted). Keep the type scale simple — 3 sizes maximum.
+- **Game art**: the game is low-poly 3D (ADR 0023). Use in-game screenshots
+  and Blender renders liberally. The species portraits are pixel art and stay
+  that way: render those at 2× or 3× with `image-rendering: pixelated`.
+- **Platforms**: the game runs on Mac, Windows, Linux, iOS and Android. Only
+  offer a download for a platform that has a file on the release. Describe
+  controls for both mouse and keyboard and touch.
 - **Tone**: friendly, curious, educational. Write like a nature documentary
   narrator who is also slightly delighted by everything.
 
