@@ -702,8 +702,7 @@ func test_scroll_wheel_zoom_drives_the_camera_in_segment_mode() -> void:
 			"wheel zoom reaches the world")
 
 # --- the real views behind the seam ---
-# The same controller over WorldView2D and WorldView3D, asked only through the
-# seam: the tile the view reports is the tile the thresholds read, and the
+# The controller over the real WorldView3D, asked only through the seam: the tile the view reports is the tile the thresholds read, and the
 # player's framing comes back exactly.
 
 func _real_view_round_trip(view: WorldView) -> void:
@@ -719,12 +718,6 @@ func _real_view_round_trip(view: WorldView) -> void:
 	_zoom_to_px(view.segment_zoom_deactivate_px() - 0.1)
 	assert_eq(_c.mode, WorldSelectController.Mode.WORLD, "released below it")
 	assert_eq(view.capture_framing(), player, "the player's framing is back")
-
-func test_the_2d_view_behind_the_seam() -> void:
-	var camera := Camera2D.new()
-	camera.zoom = Vector2(2.0, 2.0)
-	_real_view_round_trip(WorldView2D.new(camera))
-	camera.free()
 
 func test_the_3d_view_behind_the_seam() -> void:
 	var vp := SubViewport.new()
@@ -905,11 +898,11 @@ func test_tooltip_rect_follows_cursor_and_stays_on_screen() -> void:
 func test_hover_colour_is_distinct_from_overlay_and_ghosts() -> void:
 	var taken: Array[Color] = [
 		ConnectivityOverlay.COLOR_FRAGMENTED, ConnectivityOverlay.COLOR_CONNECTED,
-		WorldRenderer.COLOR_BUILD_CHOSEN, WorldRenderer.COLOR_BUILD_HOVER_VALID,
-		WorldRenderer.COLOR_BUILD_HOVER_INVALID, WorldRenderer.COLOR_HOTSPOT,
-		WorldRenderer.COLOR_COMPLETED_CROSSING]
+		TilePalette.COLOR_BUILD_CHOSEN, TilePalette.COLOR_BUILD_HOVER_VALID,
+		TilePalette.COLOR_BUILD_HOVER_INVALID, TilePalette.COLOR_HOTSPOT,
+		TilePalette.COLOR_COMPLETED_CROSSING]
 	for other: Color in taken:
-		assert_false(WorldRenderer.COLOR_SEGMENT_HOVER.is_equal_approx(other))
+		assert_false(TilePalette.COLOR_SEGMENT_HOVER.is_equal_approx(other))
 
 # --- hover summary and text scale (C30) ---
 

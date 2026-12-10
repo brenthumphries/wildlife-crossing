@@ -25,7 +25,7 @@ func after_each() -> void:
 	window.content_scale_size = Vector2i(1680, 945)
 	TextScale.set_step(0)
 
-func _boot(device: String, renderer := WorldView.RENDERER_2D) -> Main:
+func _boot(device: String) -> Main:
 	var window := get_window()
 	if device == "desktop":
 		PhoneLayout.touch_override = 0
@@ -36,7 +36,6 @@ func _boot(device: String, renderer := WorldView.RENDERER_2D) -> Main:
 		PhoneLayout.safe_area_override = spec[2]
 		window.size = spec[0]
 	var main: Main = MAIN_SCENE.instantiate()
-	main.renderer_override = renderer
 	add_child_autofree(main)
 	# No mouse hovers on a phone, and the headless pointer at (0, 0) would edge-scroll the 3D camera.
 	main.input_router().last_input_was_touch = true
@@ -50,86 +49,76 @@ func _visible_rect(main: Main) -> Rect2:
 	var i := main.layout_profile().insets
 	return Rect2(Vector2(i.left, i.top), size - Vector2(i.left + i.right, i.top + i.bottom))
 
-# Where the middle of the play area's bounding box is on screen, whichever view draws it.
+# Where the middle of the play area's bounding box is on screen.
 func _play_area_screen_centre(main: Main) -> Vector2:
-	var coords := main.sim.world.all_coords()
-	var view := main.world_view()
-	if view is WorldView2D:
-		var lo := Vector2(INF, INF)
-		var hi := Vector2(-INF, -INF)
-		for c: Vector2i in coords:
-			var p := WorldView2D.px_at_coord(c)
-			lo = lo.min(p)
-			hi = hi.max(p)
-		return (view as WorldView2D).world_to_screen((lo + hi) * 0.5, main.get_viewport().get_visible_rect().size)
-	var centre := WorldView3D.ground_bounds(coords).get_center()
-	var v3 := view as WorldView3D
+	var centre := WorldView3D.ground_bounds(main.sim.world.all_coords()).get_center()
+	var v3 := main.world_view() as WorldView3D
 	return v3.rig.camera.unproject_position(Vector3(centre.x, v3.terrain.smooth_at(centre.x, centre.y), centre.y))
+
+## A rig drawing into a SubViewport of `size`, so screen maths is exact.
+func _rig_in_viewport(size: Vector2i) -> CameraRig3D:
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.own_world_3d = true
+	add_child_autofree(vp)
+	var rig := CameraRig3D.new()
+	vp.add_child(rig)
+	return rig
 
 # --- opening camera -----------------------------------------------------------
 
-func _check_centred(device: String, renderer: String) -> void:
-	var main := await _boot(device, renderer)
+func _check_centred(device: String) -> void:
+	var main := await _boot(device)
 	var want := _visible_rect(main).get_center()
 	var got := _play_area_screen_centre(main)
 	assert_lt(got.distance_to(want), CENTRE_TOLERANCE_PX,
-			"%s/%s: play area centre %s vs visible centre %s" % [device, renderer, got, want])
+			"%s: play area centre %s vs visible centre %s" % [device, got, want])
 	var px := main.world_view().on_screen_tile_px()
-	assert_gte(px, Main.CAMERA_TILE_PX_MIN - 0.5, "%s/%s: tiles stay readable" % [device, renderer])
+	assert_gte(px, Main.CAMERA_TILE_PX_MIN - 0.5, "%s: tiles stay readable" % device)
 
-func test_2d_phone_opening_camera_is_centred() -> void:
-	await _check_centred("phone", WorldView.RENDERER_2D)
+func test_phone_opening_camera_is_centred() -> void:
+	await _check_centred("phone")
 
-func test_2d_android_20_9_opening_camera_is_centred() -> void:
-	await _check_centred("android", WorldView.RENDERER_2D)
+func test_android_20_9_opening_camera_is_centred() -> void:
+	await _check_centred("android")
 
-func test_2d_ipad_opening_camera_is_centred() -> void:
-	await _check_centred("ipad", WorldView.RENDERER_2D)
+func test_ipad_opening_camera_is_centred() -> void:
+	await _check_centred("ipad")
 
-func test_2d_desktop_opening_camera_is_centred() -> void:
-	await _check_centred("desktop", WorldView.RENDERER_2D)
-
-func test_3d_phone_opening_camera_is_centred() -> void:
-	await _check_centred("phone", WorldView.RENDERER_3D)
-
-func test_3d_ipad_opening_camera_is_centred() -> void:
-	await _check_centred("ipad", WorldView.RENDERER_3D)
-
-func test_3d_desktop_opening_camera_is_centred() -> void:
-	await _check_centred("desktop", WorldView.RENDERER_3D)
+func test_desktop_opening_camera_is_centred() -> void:
+	await _check_centred("desktop")
 
 func test_the_view_with_no_tiles_does_not_move() -> void:
-	var camera := Camera2D.new()
-	autofree(camera)
-	var view := WorldView2D.new(camera)
+	var rig := _rig_in_viewport(Vector2i(100, 100))
+	var view := WorldView3D.new(rig)
+	var pivot := rig.pivot
 	view.frame_play_area([], Rect2(0, 0, 100, 100), Vector2(100, 100), 24.0, 48.0)
-	assert_eq(camera.position, Vector2.ZERO)
+	assert_eq(rig.pivot, pivot)
 
 func test_a_small_play_area_is_not_blown_up_past_the_maximum() -> void:
-	var camera := Camera2D.new()
-	autofree(camera)
-	var view := WorldView2D.new(camera)
+	var rig := _rig_in_viewport(Vector2i(1600, 900))
+	var view := WorldView3D.new(rig)
 	view.frame_play_area([Vector2i(0, 0), Vector2i(1, 0)], Rect2(0, 0, 1600, 900),
 			Vector2(1600, 900), 24.0, 48.0)
-	assert_almost_eq(view.on_screen_tile_px(), 48.0, 1e-3)
+	assert_almost_eq(view.on_screen_tile_px(), 48.0, 1e-2)
 
 func test_the_safe_area_moves_the_centre() -> void:
-	var camera := Camera2D.new()
-	autofree(camera)
-	var view := WorldView2D.new(camera)
+	var rig := _rig_in_viewport(Vector2i(1000, 600))
+	var view := WorldView3D.new(rig)
 	var coords: Array = [Vector2i(0, 0), Vector2i(4, 0)]
 	view.frame_play_area(coords, Rect2(100, 0, 800, 600), Vector2(1000, 600), 24.0, 48.0)
-	var centre := WorldView2D.centre_px(coords)
-	assert_lt(view.world_to_screen(centre, Vector2(1000, 600)).distance_to(Vector2(500, 300)), 0.01,
+	var centre := WorldView3D.ground_bounds(coords).get_center()
+	var on_screen := rig.camera.unproject_position(Vector3(centre.x, 0.0, centre.y))
+	assert_lt(on_screen.distance_to(Vector2(500, 300)), CENTRE_TOLERANCE_PX,
 			"centred in the rect right of the notch, not in the whole viewport")
 
 func test_a_window_change_reframes_only_an_untouched_camera() -> void:
 	var main := await _boot("phone")
-	var view := main.world_view() as WorldView2D
+	var view := main.world_view()
 	view.pan_by(Vector2(50, 0))
-	var moved := view.camera.position
+	var moved := view.capture_framing()
 	main._apply_layout()
-	assert_eq(view.camera.position, moved, "a camera the player moved stays put")
+	assert_eq(view.capture_framing(), moved, "a camera the player moved stays put")
 
 # --- build mode pans -----------------------------------------------------------
 
@@ -146,23 +135,10 @@ func _drag(index: int, at: Vector2) -> InputEventScreenDrag:
 	e.position = at
 	return e
 
-func test_2d_a_drag_in_build_mode_pans_and_places_nothing() -> void:
+func test_a_pinch_in_build_mode_zooms_and_places_nothing() -> void:
 	var main := await _boot("phone")
 	main._enter_build_mode(Main.TUTORIAL_SEGMENT, Main.TUTORIAL_SUB_AREA)
-	var view := main.world_view() as WorldView2D
-	var start := view.camera.position
-	main._unhandled_input(_touch(0, Vector2(800, 400), true))
-	main._unhandled_input(_drag(0, Vector2(700, 400)))
-	main._unhandled_input(_drag(0, Vector2(600, 380)))
-	main._unhandled_input(_touch(0, Vector2(600, 380), false))
-	assert_gt(view.camera.position.x, start.x, "dragging left moves the view right")
-	assert_eq(main._build_mode.chosen_count(), 0, "nothing was placed")
-	assert_not_null(main._build_mode, "build mode is still open")
-
-func test_2d_a_pinch_in_build_mode_zooms_and_places_nothing() -> void:
-	var main := await _boot("phone")
-	main._enter_build_mode(Main.TUTORIAL_SEGMENT, Main.TUTORIAL_SUB_AREA)
-	var view := main.world_view() as WorldView2D
+	var view := main.world_view()
 	var px := view.on_screen_tile_px()
 	main._unhandled_input(_touch(0, Vector2(500, 400), true))
 	main._unhandled_input(_touch(1, Vector2(600, 400), true))
@@ -172,8 +148,8 @@ func test_2d_a_pinch_in_build_mode_zooms_and_places_nothing() -> void:
 	assert_gt(view.on_screen_tile_px(), px, "spreading zooms in")
 	assert_eq(main._build_mode.chosen_count(), 0, "nothing was placed")
 
-func test_3d_a_drag_in_build_mode_pans_and_places_nothing() -> void:
-	var main := await _boot("phone", WorldView.RENDERER_3D)
+func test_a_drag_in_build_mode_pans_and_places_nothing() -> void:
+	var main := await _boot("phone")
 	main._enter_build_mode(Main.TUTORIAL_SEGMENT, Main.TUTORIAL_SUB_AREA)
 	var rig := main.get_node("CameraRig3D") as CameraRig3D
 	var start := rig.pivot
@@ -187,12 +163,12 @@ func test_3d_a_drag_in_build_mode_pans_and_places_nothing() -> void:
 func test_a_hand_that_wobbles_inside_the_slop_still_taps() -> void:
 	var main := await _boot("phone")
 	main._enter_build_mode(Main.TUTORIAL_SEGMENT, Main.TUTORIAL_SUB_AREA)
-	var view := main.world_view() as WorldView2D
-	var start := view.camera.position
+	var rig := main.get_node("CameraRig3D") as CameraRig3D
+	var start := rig.pivot
 	main._unhandled_input(_touch(0, Vector2(800, 400), true))
 	main._unhandled_input(_drag(0, Vector2(804, 402)))
 	main._unhandled_input(_touch(0, Vector2(804, 402), false))
-	assert_eq(view.camera.position, start, "a tap's jitter pans nothing")
+	assert_eq(rig.pivot, start, "a tap's jitter pans nothing")
 
 # --- touch wording -------------------------------------------------------------
 

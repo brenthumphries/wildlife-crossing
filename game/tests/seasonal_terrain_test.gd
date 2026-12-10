@@ -117,18 +117,18 @@ func test_mortality_reads_the_effective_hazard() -> void:
 
 func test_rendered_seasonal_colours_are_distinct() -> void:
 	var wd := _river_world()
-	var base_river: Color = WorldRenderer.tile_color(wd, Vector2i(2, 1))
-	var base_bank: Color = WorldRenderer.tile_color(wd, Vector2i(1, 1))
+	var base_river: Color = TilePalette.tile_color(wd, Vector2i(2, 1))
+	var base_bank: Color = TilePalette.tile_color(wd, Vector2i(1, 1))
 	wd.apply_season(SeasonManager.WINTER)
-	var frozen: Color = WorldRenderer.tile_color(wd, Vector2i(2, 1))
+	var frozen: Color = TilePalette.tile_color(wd, Vector2i(2, 1))
 	wd.apply_season(SeasonManager.SPRING)
-	var flooded: Color = WorldRenderer.tile_color(wd, Vector2i(1, 1))
-	assert_eq(base_river, WorldRenderer.COLOR_HAZARD, "an open river draws as the hazard red")
+	var flooded: Color = TilePalette.tile_color(wd, Vector2i(1, 1))
+	assert_eq(base_river, TilePalette.COLOR_HAZARD, "an open river draws as the hazard red")
 	assert_ne(frozen, base_river, "a frozen river reads apart from the open river")
 	assert_ne(flooded, base_river, "a flooded bank reads apart from the river")
 	assert_ne(flooded, base_bank, "a flooded bank reads apart from the dry bank")
 	assert_ne(frozen, flooded, "ice and floodwater read apart")
-	assert_ne(frozen, WorldRenderer.COLOR_ALPINE, "ice reads apart from alpine terrain")
+	assert_ne(frozen, TilePalette.COLOR_ALPINE, "ice reads apart from alpine terrain")
 
 # --- the simulation --------------------------------------------------------
 

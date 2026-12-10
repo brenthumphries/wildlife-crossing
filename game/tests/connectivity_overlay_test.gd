@@ -198,12 +198,12 @@ func test_overlay_clears_on_selection_mode_exit() -> void:
 	_c.exit_selection_mode()   # the Escape path
 	assert_false(_o.active, "clears on Escape/exit")
 
-func test_deactivate_hides_the_layer() -> void:
+func test_deactivate_clears_the_active_state() -> void:
 	_make_overlay(["forest", "road", "forest"], [])
 	_o.activate()
-	assert_true(_o.visible)
+	assert_true(_o.active)
 	_o.deactivate()
-	assert_false(_o.visible)
+	assert_false(_o.active)
 
 # --- over the live world in segment mode (ADR 0021) -----------------------------
 
@@ -219,12 +219,6 @@ func test_overlay_is_not_covered_by_the_controller_in_segment_mode() -> void:
 	assert_eq(_c.card_layer_alpha(), 0.0,
 			"the controller draws no backdrop or cards over the overlay")
 	assert_eq(_c.world_reveal(), 1.0, "the live world it lies on is fully revealed")
-
-func test_overlay_draws_above_the_world_renderer() -> void:
-	_make_overlay(["forest", "road", "forest"], [])
-	var renderer := WorldRenderer.new()
-	assert_gt(_o.z_index, renderer.z_index, "the heatmap is drawn over the terrain")
-	renderer.free()
 
 func test_overlay_clears_on_confirm_hand_off() -> void:
 	_make_overlay(["forest", "road", "forest"], [])

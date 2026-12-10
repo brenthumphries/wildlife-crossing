@@ -1,6 +1,6 @@
 ## Tests for InputRouter: gesture classification by time and distance, pinch
 ## maths, the intents synthetic touch and mouse events produce, no double-firing
-## under either emulation setting, and Main acting on them in both renderers (C45).
+## under either emulation setting, and Main acting on them through the 3D view (C45).
 extends GutTest
 
 const MAIN_SCENE := preload("res://scenes/Main.tscn")
@@ -267,11 +267,10 @@ func test_the_project_settings_never_double_fire() -> void:
 	assert_false(InputRouter.project_emulates_touch_from_mouse())
 	assert_false(InputRouter.new().touch_from_mouse, "the default router reads the project")
 
-# --- Main, through the seam, in both renderers --------------------------------
+# --- Main, through the seam --------------------------------------------------
 
-func _boot(renderer: String) -> Main:
+func _boot() -> Main:
 	var main: Main = MAIN_SCENE.instantiate()
-	main.renderer_override = renderer
 	add_child_autofree(main)
 	return main
 
@@ -293,8 +292,8 @@ func _spy_build_mode(main: Main) -> ToggleSpy:
 	main._build_mode = spy
 	return spy
 
-func _check_tap_toggles_and_drag_does_not(renderer: String) -> void:
-	var main := _boot(renderer)
+func test_main_a_tap_toggles_a_build_tile_and_a_drag_does_not() -> void:
+	var main := _boot()
 	await wait_process_frames(2)
 	var spy := _spy_build_mode(main)
 	var at := Vector2(420, 300)
@@ -302,48 +301,26 @@ func _check_tap_toggles_and_drag_does_not(renderer: String) -> void:
 	router.feed(_touch(0, at, true), 0)
 	router.feed(_touch(0, at, false), 60)
 	assert_eq(spy.toggled, [main.world_view().screen_to_tile(at)] as Array[Vector2i],
-			"%s: a tap toggles the tile under the finger, through the seam" % renderer)
+			"a tap toggles the tile under the finger, through the seam")
 	router.feed(_touch(0, at, true), 1000)
 	router.feed(_drag(0, at + Vector2(80, 0)), 1016)
 	router.feed(_touch(0, at + Vector2(80, 0), false), 1032)
-	assert_eq(spy.toggled.size(), 1, "%s: a drag that starts on a tile does not toggle it" % renderer)
+	assert_eq(spy.toggled.size(), 1, "a drag that starts on a tile does not toggle it")
 	router.feed(_touch(0, at + Vector2(80, 0), true), 2000)
 	router.tick(2000 + LONG)
 	router.feed(_touch(0, at + Vector2(80, 0), false), 2000 + LONG + 10)
-	assert_eq(spy.toggled.size(), 1, "%s: a long-press does not toggle" % renderer)
+	assert_eq(spy.toggled.size(), 1, "a long-press does not toggle")
 	assert_eq(main._pointer_position(), at + Vector2(80, 0),
-			"%s: the build preview follows the long-press" % renderer)
+			"the build preview follows the long-press")
 	var click := _click(at, true)
 	router.feed(click, 3000)
 	router.feed(_click(at, false), 3050)
-	assert_eq(spy.toggled.size(), 2, "%s: a mouse click still toggles" % renderer)
+	assert_eq(spy.toggled.size(), 2, "a mouse click still toggles")
 	assert_eq(main._pointer_position(), main.get_viewport().get_mouse_position(),
-			"%s: after the mouse, the preview follows the mouse again" % renderer)
-
-func test_main_2d_a_tap_toggles_a_build_tile_and_a_drag_does_not() -> void:
-	await _check_tap_toggles_and_drag_does_not(WorldView.RENDERER_2D)
-
-func test_main_3d_a_tap_toggles_a_build_tile_and_a_drag_does_not() -> void:
-	await _check_tap_toggles_and_drag_does_not(WorldView.RENDERER_3D)
-
-func test_main_2d_one_finger_pans_and_a_pinch_zooms() -> void:
-	var main := _boot(WorldView.RENDERER_2D)
-	await wait_process_frames(2)
-	var view := main.world_view() as WorldView2D
-	var start := view.camera.position
-	var px := view.on_screen_tile_px()
-	main._unhandled_input(_touch(0, Vector2(400, 400), true))
-	main._unhandled_input(_drag(0, Vector2(500, 400)))
-	main._unhandled_input(_touch(0, Vector2(500, 400), false))
-	assert_lt(view.camera.position.x, start.x, "dragging right moves the view left")
-	var router := main.input_router()
-	router.feed(_touch(0, Vector2(500, 400), true), 5000)
-	router.feed(_touch(1, Vector2(600, 400), true), 5000)
-	router.feed(_drag(1, Vector2(700, 400)), 5016)
-	assert_almost_eq(view.on_screen_tile_px(), minf(px * 2.0, WorldView2D.TOUCH_TILE_PX_MAX), 1e-3)
+			"after the mouse, the preview follows the mouse again")
 
 func test_main_3d_pinch_twist_reach_the_rig() -> void:
-	var main := _boot(WorldView.RENDERER_3D)
+	var main := _boot()
 	await wait_process_frames(2)
 	var rig := main.get_node("CameraRig3D") as CameraRig3D
 	rig.set_distance(60.0)
@@ -357,7 +334,7 @@ func test_main_3d_pinch_twist_reach_the_rig() -> void:
 	assert_ne(rig.yaw, yaw)
 
 func test_main_a_two_finger_tap_cancels_build_mode() -> void:
-	var main := _boot(WorldView.RENDERER_2D)
+	var main := _boot()
 	await wait_process_frames(2)
 	main._enter_build_mode(Main.TUTORIAL_SEGMENT, Main.TUTORIAL_SUB_AREA)
 	var router := main.input_router()
@@ -368,7 +345,7 @@ func test_main_a_two_finger_tap_cancels_build_mode() -> void:
 	assert_null(main._build_mode)
 
 func test_main_after_a_touch_the_3d_camera_stops_edge_scrolling() -> void:
-	var main := _boot(WorldView.RENDERER_3D)
+	var main := _boot()
 	await wait_process_frames(1)
 	var rig := main.get_node("CameraRig3D") as CameraRig3D
 	assert_true(rig.edge_scroll_enabled)
@@ -377,7 +354,7 @@ func test_main_after_a_touch_the_3d_camera_stops_edge_scrolling() -> void:
 	assert_false(rig.edge_scroll_enabled, "the emulated mouse left at a screen edge never scrolls")
 
 func test_main_a_modal_resets_a_held_finger() -> void:
-	var main := _boot(WorldView.RENDERER_2D)
+	var main := _boot()
 	await wait_process_frames(1)
 	var router := main.input_router()
 	var inspects: Array = []

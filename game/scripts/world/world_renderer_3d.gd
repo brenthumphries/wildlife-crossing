@@ -1,5 +1,5 @@
-## Placeholder 3D renderer (ADR 0023 step 5): the loaded sub-area as one
-## MultiMesh of pointy-top hex prisms coloured by the 2D renderer's
+## The world renderer (ADR 0023; the only one since C63): the loaded sub-area as one
+## MultiMesh of pointy-top hex prisms coloured by TilePalette's
 ## `tile_color` rules, the representative agent pool as camera-facing species sprites
 ## moving with render interpolation, one directional light and an ambient
 ## fill. It only visualises the Simulation, which stays authoritative.
@@ -50,8 +50,7 @@ const VARIANT_HASH_R := 19349663
 const FILLER_DROP := 0.02
 
 var sim: Simulation
-## Set by Main exactly as on the 2D renderer, so both can be driven the same
-## way. `overlays` (WorldOverlays3D, C55) draws them as decals on the terrain.
+## Set by Main. `overlays` (WorldOverlays3D, C55) draws them as decals on the terrain.
 var build_mode: BuildMode = null
 var build_hover := Vector2i.ZERO
 var segment_hover_tiles: Array[Vector2i] = []
@@ -298,12 +297,11 @@ func rise_at(c: Vector2i) -> float:
 func tile_count() -> int:
 	return tiles.multimesh.instance_count
 
-## The fill of tile `c`: a completed crossing's gold over the 2D renderer's
-## seasonal terrain colour, the same precedence the 2D view draws in.
+## The fill of tile `c`: a completed crossing's gold over the seasonal terrain colour.
 static func tile_fill(world: WorldData, covered: Dictionary, c: Vector2i) -> Color:
 	if covered.has(c):
-		return WorldRenderer.COLOR_COMPLETED_CROSSING
-	return WorldRenderer.tile_color(world, c)
+		return TilePalette.COLOR_COMPLETED_CROSSING
+	return TilePalette.tile_color(world, c)
 
 ## Where agent `a` is drawn `alpha` of the way from its previous tile to its
 ## current one (render interpolation, ADR 0015). The previous tile is the
