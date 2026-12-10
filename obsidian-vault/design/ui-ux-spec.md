@@ -64,6 +64,8 @@ These apply to every panel via `BaseScreen` unless a panel overrides them:
 |---|---|---|
 | Mouse drag / edge / arrow keys | Pan map | Pan map (never blocked by panel) |
 | Scroll wheel / +,− | Zoom map | Continuous zoom (drives segment threshold) |
+| Right-drag, `Q` `E`, two-finger twist (touch) | Rotate the camera about the vertical axis (3D, ADR 0023) | Same |
+| Middle-drag, two-finger vertical drag (touch) | Tilt the camera, clamped (3D, ADR 0023) | Same |
 | Left click | Inspect patch/tile/crossing | Select hovered valid segment → ConfirmPanel |
 | Hover | Tooltip on entities | Highlight valid segment; sub-area summary at world zoom |
 | `Esc` | Close open panel | Exit selection mode entirely |
@@ -129,8 +131,8 @@ be zoomed past their boundary.
    └──────────────────────────────┘
 ```
 
-**Segment zoom.** When the on-screen hex tile reaches **≥16 px flat-to-flat**,
-segment-level resolution activates (hysteresis: deactivates below 12 px to
+**Segment zoom.** When the on-screen hex tile reaches **≥20 px flat-to-flat at the camera's focus** (3D; 16 px in the removed 2D view),
+segment-level resolution activates (hysteresis: deactivates below 15 px, 12 px in 2D, to
 prevent flicker — a single global named constant). The **connectivity overlay**
 appears (§5). Hovering a valid road/barrier segment highlights it; hovering plain
 terrain shows nothing. Only `is_impassable`/`is_hazardous` segments are

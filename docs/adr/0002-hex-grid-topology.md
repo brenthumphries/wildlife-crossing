@@ -55,3 +55,14 @@ the metric used by the segment-zoom threshold constant.
 
 - Standardise on axial coordinates internally with cube coordinates for distance
   math; document the convention in the `HexGrid` utility.
+
+## Amendment, 2026-12-09: orientation and tile size in 3D
+
+[ADR 0023](0023-3d-presentation-layer.md) decision 5 fixes what this ADR left open. The grid is **pointy-top**, matching
+what the renderer drew in v0.2.0 (the flat-top line in `art-direction` §3 was wrong and is
+corrected). A tile is **2.0 world units flat-to-flat**, a hex stands for about 1 km
+([ADR 0025](0025-real-geography-maps-and-data.md)), and the origin is the centre of the top
+surface. The pixel measures above (the 32 by 32 box, the 16 px and 12 px segment-zoom
+thresholds) described the 2D view, which was removed in v0.3.0. The 3D view measures
+the same idea at the camera's focus: `SEGMENT_ZOOM_3D_ACTIVATE_PX` 20 and
+`SEGMENT_ZOOM_3D_DEACTIVATE_PX` 15. Axial coordinates and the neighbour rules are unchanged.

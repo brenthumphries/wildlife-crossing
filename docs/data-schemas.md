@@ -520,8 +520,8 @@ The exact expression for each quality term (`terrain_base`, `size_factor`,
 ## 12. World-map schema (`data/world/<sub_area>.json`)
 
 The per-coordinate terrain map for one sub-area: which tile sits at each
-`[q, r]`. This is the source of truth for terrain; the `TileMapLayer` is
-generated from it at load and never read back ([ADR 0006](adr/0006-world-map-authoring.md)).
+`[q, r]`. This is the source of truth for terrain; the 3D renderer is
+built from it at load and never read back ([ADR 0006](adr/0006-world-map-authoring.md), amended for ADR 0023).
 Each cell references a `tiles.json` `id` (§2), so this file carries placement
 only — never tile properties. One file per sub-area, named `sub_area_<n>.json`.
 
@@ -586,10 +586,10 @@ and rerun it.
 }
 ```
 
-The `TileMapLayer` set is populated from the resolved grid at load: each cell is
-routed to `TerrainLayer`, `HazardLayer`, or `CrossingLayer` by its tile's
-`category` (§2). Patch derivation, mortality, and pathfinding read this grid and
-the registry — never the painted tilemap.
+`WorldRenderer3D` draws the resolved grid at load: each cell picks a model by its tile's
+`id` and `category` (§2) and a height from `elevation`. (v0.1.0 and v0.2.0 routed cells to a
+`TileMapLayer` set; ADR 0023 removed it.) Patch derivation, mortality, and pathfinding read this
+grid and the registry — never what is drawn.
 
 ## 13. Biome-compatibility schema (`data/biome_groups.json`)
 

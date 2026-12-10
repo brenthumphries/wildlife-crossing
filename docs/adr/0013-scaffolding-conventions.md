@@ -92,3 +92,11 @@ remains the documented fallback if hex authoring proves heavy.
   `biome_definitions.json` row (retired by [ADR 0007](0007-patch-derivation-biome-compatibility.md))
   is still pending its own cleanup and is left as previously noted.
 - When `game-design-overview` is next touched, delete the per-species-file line.
+
+## Amendment, 2026-12-09: the 32 by 32 tile box
+
+[ADR 0023](0023-3d-presentation-layer.md) removed the 2D renderer in v0.3.0, so the 32 by 32 px hex box (decision B3) no
+longer governs any shipped asset. Environment art is built in Blender to the hex geometry in
+ADR 0023 decision 5 (2.0 world units flat-to-flat, pointy-top). The `WorldMap.tscn` rename
+decision stands for the UI scene, and the simulated `world/WorldMap.tscn` it was kept apart
+from does not exist any more.
