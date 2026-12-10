@@ -698,6 +698,65 @@ def build_overpass_crossing(biome, shape):
     return b
 
 
+BRIDGE_HALF_WIDTH = 0.3     # half the deck's width along the road (x)
+BRIDGE_ABUTMENT = 0.42      # |y| of each abutment face: just clear of the road's half-width 0.35
+BRIDGE_FOOT = 0.92          # |y| where each ramp meets the ground, inside DECOR_INSET of the hex
+BRIDGE_FOOT_RISE = 0.02     # the ramp's lip at its foot, so no face is degenerate
+BRIDGE_SLAB = 0.1           # deck thickness over the road
+BRIDGE_PLANT_X = 0.22       # plantings stay this far from the deck's centre line along x
+BRIDGE_PLANT_Y = 0.36       # and this far across it, on the flat deck over the road
+
+
+def build_overpass_bridge(biome):
+    """A wildlife bridge across a road (art-direction section 11, 2026-12-09): no tile base,
+    so the road model underneath stays visible. The road runs along x; the planted deck
+    runs across it along y at OVERPASS_HEIGHT, carried on earthen ramps that land on the
+    shoulders. The renderer turns it to cross the road on every covered road tile."""
+    look = BIOME_LOOK[biome]
+    rng = random.Random("overpass_bridge_%s" % biome)
+    b = Builder()
+    w, a, f, h, lip = BRIDGE_HALF_WIDTH, BRIDGE_ABUTMENT, BRIDGE_FOOT, OVERPASS_HEIGHT, BRIDGE_FOOT_RISE
+    under = h - BRIDGE_SLAB
+    deck, slope = look["deck"], look["slope"]
+    for s in (1.0, -1.0):
+        # Ramp top, from the deck edge down to the shoulder (counter-clockwise from above).
+        top = [(-w, s * a, h), (w, s * a, h), (w, s * f, lip), (-w, s * f, lip)]
+        b.face(top if s > 0 else top[::-1], deck)
+        # Ramp sides, facing +x and -x.
+        side = [(w, s * a, 0.0), (w, s * f, 0.0), (w, s * f, lip), (w, s * a, h)]
+        b.face(side if s > 0 else side[::-1], slope)
+        side = [(-w, s * f, 0.0), (-w, s * a, 0.0), (-w, s * a, h), (-w, s * f, lip)]
+        b.face(side if s > 0 else side[::-1], slope)
+        # Abutment face toward the road, under the slab.
+        wall = [(-w, s * a, 0.0), (w, s * a, 0.0), (w, s * a, under), (-w, s * a, under)]
+        b.face(wall if s > 0 else wall[::-1], ALPINE_ROCK)
+    # The deck slab over the road, planted on top, open underneath.
+    b.box(0.0, 0.0, under, 2 * w, 2 * a, BRIDGE_SLAB, ALPINE_DARK, top_code=deck)
+    b.face([(-w, -a, under), (-w, a, under), (w, a, under), (w, -a, under)], EARTH_DARK)
+    decorate_bridge(b, rng, biome, h)
+    return b
+
+
+def decorate_bridge(b, rng, biome, z):
+    """Plantings for a biome on the bridge deck: the same palette as `decorate`, laid
+    across the road rather than along it."""
+    points = []
+    tries = 0
+    while len(points) < 3 and tries < 400:
+        tries += 1
+        x = rng.uniform(-BRIDGE_PLANT_X, BRIDGE_PLANT_X)
+        y = rng.uniform(-BRIDGE_PLANT_Y, BRIDGE_PLANT_Y)
+        if all(math.hypot(x - px, y - py) >= 0.26 for px, py in points):
+            points.append((x, y))
+    for x, y in points:
+        if biome == "forest":
+            b.conifer(x, y, z, rng.uniform(0.42, 0.55), FOREST_DEEP, FOREST_MID)
+        elif biome == "grassland":
+            b.cone(x, y, z, 0.1, rng.uniform(0.12, 0.2), 5, GRASSLAND, twist=rng.uniform(0, 1))
+        else:
+            b.rock(rng, x, y, z, 0.07, 0.07, ALPINE_ROCK, ALPINE_ROCK)
+
+
 def portal(b, side, foot_x, top_x, height):
     """A dark tunnel mouth with a stone rim on the +x (side = 1) or -x slope of a mound."""
     def surface_x(z, inset):
@@ -871,6 +930,11 @@ for _kind in CROSSING_TYPES:
         for _suffix, _shape in CROSSING_SHAPES.items():
             _name = "crossing_%s_%s%s" % (_kind, _biome, _suffix)
             ASSETS[_name] = _crossing_asset(_name, _kind, _biome, _shape)
+
+# The overpass bridge drawn across each covered road tile (no tile base; see build_overpass_bridge).
+for _biome in CROSSING_BIOMES:
+    _name = "crossing_overpass_%s_bridge" % _biome
+    ASSETS[_name] = (lambda n, bm: (lambda: build_overpass_bridge(bm).to_object(n)))(_name, _biome)
 
 
 def _piece_asset(name, builder, mask):
