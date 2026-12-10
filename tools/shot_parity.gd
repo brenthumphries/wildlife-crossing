@@ -1,8 +1,7 @@
 ## Walk every player-visible 2D behaviour in one renderer and record pass/fail plus a screenshot each (V22). Needs a window.
 ##
-## Run from the repo root, once per renderer:
-##   godot --path game -s ../tools/shot_parity.gd -- --renderer=3d --out=docs/plan/sprint/shots/V22
-##   godot --path game -s ../tools/shot_parity.gd -- --renderer=2d --out=docs/plan/sprint/shots/V22
+## Run from the repo root (the 2D renderer it was compared against was removed in C63):
+##   godot --path game -s ../tools/shot_parity.gd -- --out=docs/plan/sprint/shots/V22
 ## Shots are `<renderer>-<id>.png`. Results go to `<out>/results-<renderer>.tsv` (id, pass|fail|na, detail)
 ## and the frame times to `<out>/frametime-<renderer>.txt`. A `pass` here is a mechanical check; the
 ## judgement of how the shot looks is made by whoever reads it, and recorded in 3d-parity.md.
@@ -22,7 +21,8 @@ const FRAME_SAMPLES := 120
 const SEASONS := ["spring", "summer", "fall", "winter"]
 
 var _out_dir := "docs/plan/sprint/shots/V22"
-var _renderer := WorldView.RENDERER_3D
+## Prefix for output files; "3d" since the 2D renderer was removed (C63).
+var _renderer := "3d"
 var _rows: PackedStringArray = []
 var _main: Main
 var _view: WorldView
@@ -32,15 +32,12 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out_dir = arg.substr("--out=".length())
-		elif arg.begins_with("--renderer="):
-			_renderer = arg.substr("--renderer=".length())
 	_run.call_deferred()
 
 func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_main = load(MAIN_SCENE).instantiate()
-	_main.renderer_override = _renderer
 	root.add_child(_main)
 	await _frames(SETTLE_FRAMES)
 	_view = _main.world_view()
@@ -70,7 +67,7 @@ func _world_checks() -> void:
 	_view.frame_tiles(coords, WIDE_TILE_PX)
 	var detail := "%d tiles" % coords.size()
 	var ok := coords.size() > 0
-	if _renderer == WorldView.RENDERER_3D:
+	if _renderer == "3d":
 		var r: WorldRenderer3D = _main.get_node("World3D")
 		ok = ok and r.tile_count() == coords.size()
 		detail += ", renderer drew %d" % r.tile_count()
@@ -85,13 +82,13 @@ func _world_checks() -> void:
 		if a["alive"]:
 			alive += 1
 	var drawn := alive
-	if _renderer == WorldView.RENDERER_3D:
+	if _renderer == "3d":
 		var r3: WorldRenderer3D = _main.get_node("World3D")
 		drawn = 0
 		for sp: String in _main._registries()["species"].keys():
 			drawn += r3.agents.drawn_count(sp)
 	var sheets := ""
-	if _renderer == WorldView.RENDERER_3D:
+	if _renderer == "3d":
 		var r4: WorldRenderer3D = _main.get_node("World3D")
 		var missing: PackedStringArray = []
 		for sp: String in _main._registries()["species"].keys():
@@ -129,14 +126,14 @@ func _camera_checks() -> void:
 	var yaw_before := _view.capture_framing()
 	_main._on_input_router_rotated(0.6)
 	await _frames(2)
-	if _renderer == WorldView.RENDERER_3D:
+	if _renderer == "3d":
 		await _record("C03-rotate", _view.capture_framing() != yaw_before, "3D only; 2D has no rotation")
 	else:
 		_na("C03-rotate", "2D has no rotation (3D adds it)")
 	var tilt_before := _view.capture_framing()
 	_main._on_input_router_tilted(60.0)
 	await _frames(2)
-	if _renderer == WorldView.RENDERER_3D:
+	if _renderer == "3d":
 		await _record("C04-tilt", _view.capture_framing() != tilt_before, "3D only; 2D has no tilt")
 	else:
 		_na("C04-tilt", "2D has no tilt (3D adds it)")
@@ -197,7 +194,7 @@ func _overlay_checks() -> void:
 	_set_hover(_span[2])
 	_view.frame_tile(_span[_span.size() / 2], FRAMING_TILE_PX)
 	await _frames(3)
-	var rings := WorldRenderer.hotspot_tiles(_main.sim.information, _main.sim.active_sub_area_id).size()
+	var rings := WorldOverlays3D.hotspot_tiles(_main.sim.information, _main.sim.active_sub_area_id).size()
 	await _record("O01-hotspot-rings", rings > 0, "%d hotspot tiles in build mode" % rings)
 	_main._cancel_build()
 	# Connectivity heat.
@@ -205,7 +202,7 @@ func _overlay_checks() -> void:
 	_view.frame_tiles(_main.sim.world.all_coords(), WIDE_TILE_PX)
 	await _frames(3)
 	var cells := -1
-	if _renderer == WorldView.RENDERER_3D:
+	if _renderer == "3d":
 		cells = (_main.get_node("World3D") as WorldRenderer3D).overlays.shown("Heat").size()
 	await _record("O02-connectivity-heat", _main._overlay.active and (cells != 0), "overlay active, 3D heat cells %d" % cells)
 	_main._overlay.deactivate()
@@ -388,15 +385,10 @@ func _frame_times() -> void:
 # --- helpers ------------------------------------------------------------------------------------
 
 func _screen_of(coord: Vector2i) -> Vector2:
-	var w := _view.tile_to_world(coord)
-	if _view is WorldView3D:
-		return (_view as WorldView3D).rig.camera.unproject_position(w)
-	return _main._camera.get_canvas_transform() * Vector2(w.x, w.y)
+	return (_view as WorldView3D).rig.camera.unproject_position(_view.tile_to_world(coord))
 
 func _set_hover(coord: Vector2i) -> void:
-	var r: Node = _main.get_node_or_null("World3D")
-	if r == null:
-		r = _main._renderer
+	var r: Node = _main.get_node("World3D")
 	r.set_process(true)
 	r.build_hover = coord
 

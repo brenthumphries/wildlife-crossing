@@ -30,7 +30,6 @@ func _initialize() -> void:
 func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	_main = load(MAIN_SCENE).instantiate()
-	_main.renderer_override = WorldView.RENDERER_3D
 	root.add_child(_main)
 	await _frames(SETTLE_FRAMES)
 	_view = _main.world_view()

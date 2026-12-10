@@ -141,7 +141,6 @@ func _frame(pivot: Vector3, distance: float, pitch_deg: float = -1.0) -> void:
 
 func _bow_valley() -> void:
 	var main: Main = load(MAIN_SCENE).instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	root.add_child(main)
 	await _frames(SETTLE_FRAMES)
 	main.sim.time.set_speed(0.0)

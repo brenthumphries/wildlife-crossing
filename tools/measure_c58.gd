@@ -23,7 +23,6 @@ func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var main: Main = load(MAIN_SCENE).instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	root.add_child(main)
 	for i in SETTLE_FRAMES:
 		await process_frame

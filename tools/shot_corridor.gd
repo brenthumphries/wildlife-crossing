@@ -24,7 +24,6 @@ func _initialize() -> void:
 func _run() -> void:
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	var main: Main = load(MAIN_SCENE).instantiate()
-	main.renderer_override = WorldView.RENDERER_3D
 	root.add_child(main)
 	await _frames(SETTLE_FRAMES)
 	main.sim.time.set_speed(0.0)
