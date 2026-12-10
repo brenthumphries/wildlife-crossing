@@ -3,7 +3,7 @@ class_name LaunchArgs
 extends RefCounted
 
 ## One option per whitespace-separated token. Android's `adb` cannot pass launch args to a
-## debug build, so write them here: `adb shell run-as <package> sh -c 'echo "--renderer=3d" > files/launch-args'`.
+## debug build, so write them here: `adb shell run-as <package> sh -c 'echo "--perf-log" > files/launch-args'`.
 const FILE_PATH := "user://launch-args"
 
 ## `base` plus every token of `file_text`. Pure, so the merge is tested.
