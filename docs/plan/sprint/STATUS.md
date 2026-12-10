@@ -7,7 +7,7 @@ status: active
 
 # v0.3.0 sprint status
 
-Day 2 of 9. Written by tools/sprint.py at 2026-12-09T16:08-06:00. 23 done, 5 open.
+Day 2 of 9. Written by tools/sprint.py at 2026-12-09T18:08-06:00. 24 done, 5 open.
 
 | Item | Track | Tier | Status | PR | Note |
 |---|---|---|---|---|---|
@@ -34,6 +34,7 @@ Day 2 of 9. Written by tools/sprint.py at 2026-12-09T16:08-06:00. 23 done, 5 ope
 | C61 Add lighting and the seasonal grade | art | 3 | done | #173 |  |
 | V22 Check the 3D view for parity with 2D and record the result | 3d | 2 | done | #175 |  |
 | C64 Phone play fixes: opening camera framing, panning in build mode, touch wording in hints | mobile | 2 | done | #176 |  |
+| C65 3D polish before the default: season look after a load, and the four legibility gaps V22 found | 3d | 2 | done | #178 |  |
 | Q14 Cut decision: what ships in v0.3.0 and whether 3D becomes the default | release | 1 | open |  |  |
 | C63 Make 3D the default renderer and remove the 2D renderer | 3d | 3 | open |  |  |
 | V23 Release regression: full suite, six exports, desktop smoke boots, simulator and emulator runs | release | 1 | open |  |  |
