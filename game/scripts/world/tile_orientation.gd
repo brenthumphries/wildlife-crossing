@@ -27,6 +27,10 @@ const BIOME_FAMILY := {
 const SHAPE_MID := ""
 const SHAPE_END := "_end"
 const SHAPE_SINGLE := "_single"
+## The bridge drawn across each covered road tile of an overpass span, over the road.
+const SHAPE_BRIDGE := "_bridge"
+## The crossing type drawn as bridges over a visible road rather than as a span piece.
+const BRIDGE_TYPE := "overpass"
 ## Props: how often (one tile in N, by coordinate hash) a straight tile carries one.
 const CAR_ONE_IN := 11
 const TRUCK_ONE_IN := 11
@@ -170,7 +174,38 @@ static func crossing_models(crossing_types: Array) -> Array[String]:
 		for biome in CROSSING_BIOMES:
 			for shape in [SHAPE_MID, SHAPE_END, SHAPE_SINGLE]:
 				names.append("crossing_%s_%s%s" % [type, biome, shape])
+			if type == BRIDGE_TYPE:
+				names.append("crossing_%s_%s%s" % [type, biome, SHAPE_BRIDGE])
 	return names
+
+## True when covered tile `c` keeps its road and gets a bridge across it, instead of a
+## span piece that buries the road: an overpass over a road tile.
+static func bridges_road(world: WorldData, covered: Dictionary, c: Vector2i) -> bool:
+	return String(covered.get(c, "")) == BRIDGE_TYPE and world.tile_at(c) == "road"
+
+## The axis (0..2) a road piece with arms `mask` runs along: the one with both opposite
+## arms if it is straight, otherwise the one with the most arms (first on a tie).
+static func road_axis(mask: int) -> int:
+	var axis := 0
+	var best := -1
+	for a in EDGE_COUNT / 2:
+		var count := ((mask >> a) & 1) + ((mask >> (a + EDGE_COUNT / 2)) & 1)
+		if count > best:
+			best = count
+			axis = a
+	return axis
+
+## The bridge on covered road tile `c` as {"model", "steps"}, or {} where none applies.
+## The model's road runs along its x axis, so turning it to the road's axis puts the
+## deck across the road.
+static func bridge_for(world: WorldData, covered: Dictionary, c: Vector2i) -> Dictionary:
+	if not bridges_road(world, covered, c):
+		return {}
+	var mask: int = joined_piece(world, c)["mask"]
+	return {
+		"model": "crossing_%s_%s%s" % [BRIDGE_TYPE, crossing_biome(world, covered, c), SHAPE_BRIDGE],
+		"steps": road_axis(mask),
+	}
 
 static func _hash(c: Vector2i) -> int:
 	var h := (c.x * PROP_HASH_Q) ^ (c.y * PROP_HASH_R)

@@ -89,7 +89,8 @@ func test_every_crossing_type_and_biome_in_infrastructure_json_has_a_model() -> 
 					% [record["crossing_type"], biome]), "mid-span " + record["biome_sprite_variants"][biome])
 	assert_eq(types.size(), 3)
 	for model in TileOrientation.crossing_models(types):
-		_check_model(model, MODEL_TRIANGLE_LIMIT, true)
+		# A bridge stands on its road tile like a prop; every other piece is a whole hex.
+		_check_model(model, MODEL_TRIANGLE_LIMIT, not model.ends_with(TileOrientation.SHAPE_BRIDGE))
 
 func test_props_exist_and_are_small() -> void:
 	for model in ["prop_car", "prop_truck", "prop_train", "prop_wagon"]:
@@ -178,11 +179,39 @@ func test_the_crossing_takes_its_biome_from_the_ground_around_it() -> void:
 	var bare := _world_from({Vector2i(0, 0): "road"})
 	assert_eq(TileOrientation.crossing_biome(bare, {}, Vector2i(0, 0)), TileOrientation.DEFAULT_CROSSING_BIOME)
 
-func test_a_covered_tile_always_draws_a_crossing_even_when_frozen() -> void:
+func test_an_overpass_keeps_its_road_and_gets_a_bridge_across_it() -> void:
 	var world := _span_world()
 	var c := Vector2i(1, 1)
-	var model := WorldRenderer3D.model_name(world, {c: "overpass"}, c)
-	assert_true(model.begins_with("crossing_overpass_"), model)
+	var covered := {c: "overpass", Vector2i(2, 1): "overpass"}
+	var model := WorldRenderer3D.model_name(world, covered, c)
+	assert_true(model.begins_with("tile_road_"), "the road stays visible under the span: " + model)
+	var bridge := TileOrientation.bridge_for(world, covered, c)
+	assert_eq(bridge["model"], "crossing_overpass_%s_bridge" % TileOrientation.crossing_biome(world, covered, c))
+	# The bridge model's road runs along its +x, so after turning, +x follows the road
+	# and the deck (along the model's other axis) crosses it.
+	var road_dir := (WorldView3D.tile_centre(Vector2i(2, 1)) - WorldView3D.tile_centre(c)).normalized()
+	var along := TileOrientation.basis_for(bridge["steps"]) * Vector3.RIGHT
+	assert_almost_eq(absf(along.dot(road_dir)), 1.0, 1e-4)
+	var across := TileOrientation.basis_for(bridge["steps"]) * Vector3.FORWARD
+	assert_almost_eq(across.dot(road_dir), 0.0, 1e-4)
+
+func test_other_covered_tiles_still_draw_a_crossing_piece() -> void:
+	var world := _span_world()
+	var c := Vector2i(1, 1)
+	var model := WorldRenderer3D.model_name(world, {c: "underpass"}, c)
+	assert_true(model.begins_with("crossing_underpass_"), model)
+	assert_true(TileOrientation.bridge_for(world, {c: "underpass"}, c).is_empty())
+	var river := _world_from({Vector2i(0, 0): "river", Vector2i(1, 0): "forest"})
+	var over_river := WorldRenderer3D.model_name(river, {Vector2i(0, 0): "overpass"}, Vector2i(0, 0))
+	assert_true(over_river.begins_with("crossing_overpass_"), over_river)
+	assert_true(TileOrientation.bridge_for(river, {Vector2i(0, 0): "overpass"}, Vector2i(0, 0)).is_empty())
+	assert_true(TileOrientation.bridge_for(world, {}, c).is_empty(), "no crossing, no bridge")
+
+func test_road_axis_follows_a_straight_road_and_the_busiest_axis_of_a_bend() -> void:
+	assert_eq(TileOrientation.road_axis(TileOrientation.STRAIGHT_MASK), 0)
+	assert_eq(TileOrientation.road_axis(TileOrientation.rotate_mask(TileOrientation.STRAIGHT_MASK, 1)), 1)
+	assert_eq(TileOrientation.road_axis(TileOrientation.rotate_mask(TileOrientation.STRAIGHT_MASK, 2)), 2)
+	assert_eq(TileOrientation.road_axis(0b010011), 1, "edges 1 and 4 are the straight run through a junction")
 
 # --- props --------------------------------------------------------------------
 

@@ -170,6 +170,32 @@ func test_heat_colours_match_the_overlays_cached_ramp() -> void:
 			assert_almost_eq(col.a, minf(base.a + WorldOverlays3D.HEAT_ALPHA_BOOST, WorldOverlays3D.HEAT_ALPHA_MAX), 1e-5)
 		assert_gt(col.a, 0.0)
 
+func test_the_overpass_span_lies_on_the_ground_under_its_bridges() -> void:
+	var sim := _sim()
+	var placed: Array[Vector2i] = []
+	for pair: Array in _registries()["segments"][SEG_ID]["tiles"]:
+		var c := Vector2i(int(pair[0]), int(pair[1]))
+		if sim.world.tile_at(c) == "road" and sim.infrastructure.place(c, "overpass"):
+			placed.append(c)
+	assert_gt(placed.size(), 0, "the fixture segment has road tiles to cover")
+	assert_true(sim.infrastructure.try_complete(SEG_ID, "overpass"), "the span completes")
+	var covered := sim.infrastructure.coverage()
+	placed = placed.filter(func(c: Vector2i) -> bool: return covered.has(c))
+	var r := _renderer(sim)
+	r.refresh_colors()
+	await wait_process_frames(2)
+	var span: Array = r.overlays.shown("CrossingSpan")
+	assert_eq(span.size(), placed.size())
+	var bridges := 0
+	for biome: String in TileOrientation.CROSSING_BIOMES:
+		bridges += r.model_instance_count("crossing_overpass_%s_bridge" % biome)
+	assert_eq(bridges, placed.size(), "one bridge across every covered road tile")
+	for cell: Dictionary in span:
+		var c: Vector2i = cell["coord"]
+		assert_almost_eq(cell["origin"].y, r.terrain.top(c) + WorldOverlays3D.DECAL_LIFT, 1e-4,
+				"the gold lies on the ground")
+		assert_lt(cell["origin"].y, r.terrain.top(c) + r.rise_at(c), "the bridge stands above it")
+
 func test_heat_draws_on_the_terrain_in_the_scene() -> void:
 	var sim := _sim()
 	var r := _renderer(sim)

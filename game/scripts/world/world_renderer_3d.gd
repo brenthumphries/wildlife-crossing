@@ -195,11 +195,13 @@ func refresh_colors() -> void:
 			var on_tile := WorldView3D.tile_centre(c) + Vector3(0.0, terrain.top(c), 0.0)
 			_add_instance(by_model, model, Transform3D(TileOrientation.basis_for(piece["steps"]), on_tile))
 			_rise[c] = maxf(0.0, mesh.get_aabb().end.y)
-			var prop := TileOrientation.prop_for(_built_world, covered, c)
-			if not prop.is_empty() and _model_mesh(prop["model"]) != null:
-				_add_instance(by_model, prop["model"],
-						Transform3D(TileOrientation.basis_for(prop["steps"]), on_tile))
-				_rise[c] = maxf(float(_rise.get(c, 0.0)), _model_mesh(prop["model"]).get_aabb().end.y)
+			for extra: Dictionary in [TileOrientation.prop_for(_built_world, covered, c),
+					TileOrientation.bridge_for(_built_world, covered, c)]:
+				if extra.is_empty() or _model_mesh(extra["model"]) == null:
+					continue
+				_add_instance(by_model, extra["model"],
+						Transform3D(TileOrientation.basis_for(extra["steps"]), on_tile))
+				_rise[c] = maxf(float(_rise.get(c, 0.0)), _model_mesh(extra["model"]).get_aabb().end.y)
 		else:
 			mm.set_instance_color(i, tile_fill(_built_world, covered, c))
 		mm.set_instance_transform(i, xf)
@@ -238,10 +240,14 @@ func _apply_model_instances(by_model: Dictionary) -> void:
 
 ## The model that draws tile `c` and how many edges (counter-clockwise steps) it is
 ## turned, as {"model", "steps"}; "" is the plain prism. A frozen or flooded tile keeps
-## its state colour (the season is the news there). A covered tile draws its crossing
-## piece, joined to the rest of its span (TileOrientation.crossing_piece); roads, railway
-## and fences are turned to join their neighbours across hex edges.
+## its state colour (the season is the news there). An overpass over a road keeps the
+## road, and refresh_colors adds a bridge across it (TileOrientation.bridge_for), so the
+## highway stays visible under the span. Any other covered tile draws its crossing piece,
+## joined to the rest of its span (TileOrientation.crossing_piece); roads, railway and
+## fences are turned to join their neighbours across hex edges.
 static func placement(world: WorldData, covered: Dictionary, c: Vector2i) -> Dictionary:
+	if TileOrientation.bridges_road(world, covered, c):
+		return TileOrientation.joined_piece(world, c)
 	if covered.has(c):
 		return TileOrientation.crossing_piece(world, covered, c)
 	if world.is_frozen(c) or world.is_flooded(c):

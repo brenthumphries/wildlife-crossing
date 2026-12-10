@@ -156,7 +156,9 @@ func _update_segment() -> void:
 	_fill(_segment, tiles, COLOR_SEGMENT_3D, 1, true)
 	_fill(_segment_outline, tiles, COLOR_OUTLINE, 5, true)
 
-## Gold under every tile of a built overpass, full hex so neighbours touch.
+## Gold under every tile of a built overpass, full hex so neighbours touch. It lies on the
+## ground, not over the models, so the bridges stand above it and it tints the road
+## between them.
 func _update_span() -> void:
 	var tiles: Array[Vector2i] = []
 	var covered: Dictionary = renderer.sim.infrastructure.coverage() \
@@ -164,7 +166,7 @@ func _update_span() -> void:
 	for c: Vector2i in covered:
 		if String(covered[c]) == SPAN_TYPE and renderer.sim.world.has_tile(c):
 			tiles.append(c)
-	_fill(_span, tiles, COLOR_SPAN_3D, 0, true)
+	_fill(_span, tiles, COLOR_SPAN_3D, 0, false)
 
 func _update_build() -> void:
 	var mode := renderer.build_mode
