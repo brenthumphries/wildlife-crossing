@@ -108,3 +108,13 @@ as first scoped (build-review C1). Rejected because:
   coordinate space is shared.
 - When the card grid gets real map art, the band crossfade still applies
   unchanged. It fades whatever the card layer draws.
+
+## Amendment, 2026-12-09: a `Camera3D` rig
+
+[ADR 0023](0023-3d-presentation-layer.md) replaced the `Camera2D` this ADR hands off. The world-select screen now frames the
+live world through the `WorldView` seam: it asks the view to frame a tile size, and
+`CameraRig3D` (an orbit rig, not a `Camera2D`) moves. Segment mode activates at
+`SEGMENT_ZOOM_3D_ACTIVATE_PX` 20 and releases at 15, measured at the camera's focus point;
+the 16 and 12 above were the 2D values. The full-corridor view is a 3D relief map built
+from real data (`CorridorMapView`), with the card grid as a fallback when
+`game/data/world_map.json` is absent. The shared-coordinate-space rule stands.

@@ -24,7 +24,8 @@ habitat across the Yukon to Yellowstone (Y2Y) corridor, secure funding and
 permissions, and build crossing infrastructure that reconnects animal
 populations across human-altered landscapes.
 
-The aesthetic is warm and naturalistic: pixel art, top-down 2D, in the visual
+The aesthetic is warm and naturalistic: low-poly 3D with an orbit camera the player
+controls (ADR 0023; v0.1.0 and v0.2.0 were pixel art, top-down 2D), in the visual
 register of Stardew Valley, with the systemic depth of Cities: Skylines. The
 emotional tone is hopeful. There are no fail states that punish harshly;
 setbacks feel like interesting problems, not disasters.
@@ -34,7 +35,7 @@ mechanics are grounded in real-world ecology. A player who finishes a session
 should know something true about how habitat fragmentation works, why crossings
 matter, and who stewards this landscape.
 
-**Platform and stack:** Godot 4, GDScript, desktop (Mac, Windows, Linux),
+**Platform and stack:** Godot 4, GDScript, desktop (Mac, Windows, Linux) and, from v0.3.0, iOS and Android (ADR 0024),
 single-player, offline. Testing via GUT. All conventions in the root CLAUDE.md
 apply.
 

@@ -70,12 +70,13 @@ when a system truly needs global access.
 - Connect signals in `_ready()`, not in the editor, so the connection is
   always visible in code.
 - UI scenes inherit from a `BaseScreen` scene where possible.
-- World entity scenes use a consistent structure:
-  `EntityRoot → Sprite2D, [CollisionShape2D], [AnimationPlayer]`.
-  `CollisionShape2D` is **only** for entities needing pointer-picking/area
-  hit-testing; **simulated animals have none** — movement is tick-based A* with
-  render interpolation, not physics, so `Animal.tscn` is `Node2D → Sprite2D,
-  [AnimationPlayer]` ([ADR 0015](../docs/adr/0015-ecosystem-overpass-fallback-animal-scene.md)).
+- The world is drawn in 3D ([ADR 0023](../docs/adr/0023-3d-presentation-layer.md)); the
+  UI is 2D `Control` nodes on `CanvasLayer`s. World entities are not per-entity 2D
+  scenes: `WorldRenderer3D` draws terrain as `MultiMeshInstance3D`s of Blender-made glTF
+  models and animals as camera-facing billboard sprites (`AgentBillboards`, one
+  `MultiMesh` per species). **Simulated animals have no physics bodies** — movement is
+  tick-based A* with render interpolation ([ADR 0015](../docs/adr/0015-ecosystem-overpass-fallback-animal-scene.md)).
+  The 2D `scenes/world/Animal.tscn` that ADR 0015 describes is no longer used.
 
 ---
 
@@ -175,15 +176,20 @@ func test_example() -> void:
 
 ## Asset pipeline
 
-- **Sprites**: exported from Aseprite as PNG sprite sheets. Keep source
-  `.aseprite` files in a sibling `_src/` folder alongside the PNG. Do not
-  commit binaries you didn't generate yourself.
-- **Tilesets**: one image per biome theme. Tile size is **32×32 px** (hex
-  bounding box) at 1×; the game renders at 2× or 3× scale via a global
-  `CanvasItem` scale. The inscribed hex carries ~16px of detail, and the
-  `SEGMENT_ZOOM_ACTIVATE_PX`/`DEACTIVATE_PX` thresholds are tuned to this box
-  (`art-direction` §3, [ADR 0013](../docs/adr/0013-scaffolding-conventions.md);
-  24×24 is the documented fallback).
+- **3D models**: built in Blender **by script**, never by hand, then exported as
+  glTF (`.glb`) to `assets/models/`. The generating scripts and `.blend` files live
+  in `assets/source/blender/` (which holds a `.gdignore`; a `.blend` the importer
+  can see aborts the import scan). `python3 tools/blender_export.py` rebuilds every
+  model and `--check` proves the output is unchanged. Rules (palette, hex geometry,
+  triangle budgets, vertex colour) are in `art-direction` §11. Do not commit
+  binaries you didn't generate yourself.
+- **Sprites**: the eight species are billboard sprite sheets rendered from Blender
+  models by `python3 tools/species_sprites.py` (64 px cells, 8 directions; see
+  `art-direction` §5). UI art and portraits are PNGs.
+- **Hex geometry**: pointy-top, **2.0 world units flat-to-flat** (about 1 km),
+  origin at the centre of the top surface, 0.25 units per `elevation` step
+  ([ADR 0023](../docs/adr/0023-3d-presentation-layer.md) decision 5). The old 32×32 px
+  tile box and Aseprite `_src/` rule described the 2D view and no longer apply.
 - **Audio**: all music as `.ogg` (looping), SFX as `.wav`. Keep file sizes
   small — compress in the Godot import settings.
 

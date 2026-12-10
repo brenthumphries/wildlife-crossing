@@ -15,8 +15,12 @@ desaturation treatment, and seasonal terrain variants. Its acceptance bar is a
 **per-asset list with dimensions and priority sufficient to commission or
 generate placeholder-replacing art**.
 
-Direction follows the PRD pillars: warm, naturalistic, pixel-art, top-down 2D in
-the Stardew Valley register, hopeful and cozy. Biome vocabulary draws on
+Direction follows the PRD pillars: warm, naturalistic, low-poly 3D with a
+player-controlled camera, in the Stardew Valley register, hopeful and cozy.
+(Amended 2026-12-09, [ADR 0023](../../docs/adr/0023-3d-presentation-layer.md): the
+first draft said "pixel-art, top-down 2D". Sections 3, 4 and 8 below describe that 2D
+direction and are kept as the record; §11 is the working direction for the 3D view
+and wins wherever they differ.) Biome vocabulary draws on
 [[crown-of-continent-zone-map]]. The grid is **hexagonal**
 ([ADR 0002](../../docs/adr/0002-hex-grid-topology.md)); tile dimensions below are
 the hex bounding box.
@@ -84,7 +88,9 @@ hue + monotonic lightness):
 
 ## 3. Tile system
 
-- **Grid:** hexagonal, flat-top. Internal coordinates axial `[q,r]`.
+> **2D direction, superseded for the shipped game.** v0.3.0 draws 3D models built to the geometry in §11. The pixel measures below applied to the 2D renderer, which was removed.
+
+- **Grid:** hexagonal, **pointy-top** (corrected 2026-12-09; the first draft said flat-top, the renderer never drew it that way, and ADR 0023 decision 5 fixes pointy-top). Internal coordinates axial `[q,r]`.
 - **Tile size:** **32×32 px** bounding box at 1× (flat-to-flat width 32 px is the
   axis the segment-zoom threshold measures). Rendered at 1×/2×/3× via a global
   `CanvasItem` scale. (The scoped `game/CLAUDE.md` lists 16×16 as the square-tile
@@ -122,6 +128,8 @@ human-footprint hazard/barrier tiles below (these create the crossing problem).
 
 ## 4. Crossing sprites — overpass (three biome variants)
 
+> **2D direction, superseded.** The crossings are Blender models now (§11, `assets/models/crossing_*.glb`). Pixel dimensions below no longer apply; the vegetation and biome intent does.
+
 A **vegetated pixel-art overpass with earthen ramps and native plantings** in the
 warm Stardew register, with **three variants keyed to surrounding biome**
 ([[wildlife-overpass-crossing]] resolved decision).
@@ -146,6 +154,8 @@ the data-axis teal) on the spanned tile when `animal_crossed` fires, with a smal
 ---
 
 ## 5. Species sprites (all eight)
+
+> **Amended 2026-12-09 (ADR 0023 decision 1).** Animals are billboarded sprites rendered from low-poly Blender models (64 px cells, 8 facing directions, 6 idle and 6 walk frames), not hand-drawn pixel art, and are not top-down. The species list and the readable-at-zoom aim stand. The portraits used in the UI are unchanged.
 
 Top-down pixel-art animals readable at gameplay zoom, each with an idle, a walk
 cycle (the visible "animals behave" payoff), and a crossing animation. Sizes are
@@ -203,6 +213,8 @@ Locked sub-areas ([[crossing-location-selection]] P0) are rendered:
 
 ## 8. Seasonal terrain variants
 
+> **Amended 2026-12-09.** In 3D the season is a lighting and shader grade (`SeasonLook`, `terrain_season.gdshader`), not per-tile art, as ADR 0023 anticipated. The table below states the intended looks.
+
 Seasons visibly change the world ([[game-design-overview]] seasons). Required
 seasonal variants (P1 unless noted):
 
@@ -249,7 +261,7 @@ winter) is applied on top via shader to reduce per-tile variant count.
 
 ## 11. 3D assets (ADR 0023, C57)
 
-The world is drawn in 3D ([ADR 0023](../../docs/adr/0023-3d-presentation-layer.md)); sections 3 and 4 describe the 2D pixel-art direction and stay for the 2D renderer until it is removed. Environment assets are built in Blender **by script**, never by hand, so a palette or proportion change is one edit and a rerun.
+The world is drawn in 3D ([ADR 0023](../../docs/adr/0023-3d-presentation-layer.md)); sections 3, 4 and 8 describe the superseded 2D pixel-art direction and are kept as the record (the 2D renderer was removed in v0.3.0). Environment assets are built in Blender **by script**, never by hand, so a palette or proportion change is one edit and a rerun.
 
 **Style.** Low-poly, flat-shaded (faceted, no smoothing), no textures. Colour lives in per-face vertex colour from the section 2 palette, read by one rough, non-metallic material. Light is warm and from one side (the renderer's sun is warm white at about 50 degrees); shapes read by their facets, not by detail. Stardew register: chunky, friendly silhouettes (conifers are two stacked cones, rocks are six-sided boulders), nothing sharp or realistic.
 

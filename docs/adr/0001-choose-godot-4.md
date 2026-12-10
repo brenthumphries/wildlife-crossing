@@ -52,3 +52,12 @@ indie title.
 - If a future system needs heavy computation (e.g. continental-scale pathfinding
   for the capstone milestone), revisit with a targeted GDExtension/C# module
   rather than switching engines.
+
+## Amendment, 2026-12-09: the 2D framing
+
+[ADR 0023](0023-3d-presentation-layer.md) moved the world view to 3D for v0.3.0. This ADR's choice of Godot 4 and GDScript
+stands; its framing does not. Read "top-down 2D", "pixel-art rendering" and the
+native 2D tilemap and `Camera2D` benefit as the v0.1.0 and v0.2.0 view. Godot 4 is a
+full 3D engine, so no engine change was needed. The UI is still 2D (`Control` nodes on
+a `CanvasLayer`), and the target platforms now include iOS and Android
+([ADR 0024](0024-mobile-platforms-via-godot-export.md)).
