@@ -22,7 +22,7 @@ The checklist comes from the UI scripts in `game/scripts/ui/`, ADR 0021 (world s
 |---|---|---|---|
 | W01 | Bow Valley terrain, every tile drawn (4,032) | **Pass.** 4,032 drawn, 18 tile types as Blender prisms, relief, roads, rail, forest | `3d-W01-terrain.png` |
 | W02 | Agents (animals) drawn and moving | **Pass.** 522 alive, 522 drawn; all eight species have a sprite sheet | `3d-W02-agents.png`, `3d-W02b-agents-close.png` |
-| W03 | Crossings drawn once built | **Pass (note).** Overpass models appear on the span, but as separate pieces with gaps between them where 2D draws a continuous gold line | `3d-B06-confirm-builds-crossing.png` |
+| W03 | Crossings drawn once built | **Pass (fixed in C65).** A gold span underlay under every overpass tile joins the Blender pieces into one continuous crossing. Shots `C65/*-overpass-*` | `3d-B06-confirm-builds-crossing.png` |
 
 ## Camera and picking
 
@@ -40,7 +40,7 @@ The checklist comes from the UI scripts in `game/scripts/ui/`, ADR 0021 (world s
 |---|---|---|---|
 | B01 | B or Menu > Tutorial crossing enters build mode | **Pass** | `3d-B01-enter-build-mode.png` |
 | B02 | Click or tap toggles a span tile | **Pass.** 3 of 3 | `3d-B02-click-selects-tiles.png` |
-| B03 | Chosen tiles tinted, hover ghost, running cost | **Pass (note).** Cost readout and chosen tiles work. The tint is a pale green that is easy to miss against forest (2D uses solid blue). I could not see the hover-tile marker in the shot (the build hover was pinned to a tile; mechanical check only). Needs a look with a real pointer | `3d-B03-ghost-preview-and-cost.png`, `3d-B05-hotspot-rings-and-full-span.png` |
+| B03 | Chosen tiles tinted, hover ghost, running cost | **Pass (fixed in C65).** Chosen tiles are now a near-opaque blue (2D's meaning) with a white outline and read at a glance in all four seasons. The build hover marker was confirmed with a real pointer (`Input.warp_mouse`, Main's own hover path resolved the tile under it) and shows as a green hex next to the chosen tiles. Shots `docs/plan/sprint/shots/C65/before-chosen-*` and `after-chosen-*` | `3d-B03-ghost-preview-and-cost.png`, `3d-B05-hotspot-rings-and-full-span.png` |
 | B04 | Hotspot rings from a corridor study | **Pass.** Orange rings on 119 hotspot tiles | `3d-O01-hotspot-rings.png` |
 | B05 | Enter confirms: crossing built, budget charged, corridor count and milestone banner | **Pass.** 1 crossing, 10 tiles, "First crossing" banner | `3d-B06-confirm-builds-crossing.png`, `3d-B08-milestone-celebration.png` |
 | B06 | Escape cancels | **Pass** | `3d-B07-cancel.png` |
@@ -49,8 +49,8 @@ The checklist comes from the UI scripts in `game/scripts/ui/`, ADR 0021 (world s
 
 | # | 2D behaviour | 3D | Shot |
 |---|---|---|---|
-| O01 | Connectivity heat overlay | **Pass (note).** 3,760 heat cells shown; at wide framing the tint is faint next to 2D's red roads | `3d-O02-connectivity-heat.png` |
-| O02 | Segment hover highlight (ADR 0021, #84) | **Pass (note).** Works, but the 3D highlight is a thin violet fringe along the road; 2D's pink dots read at a glance | `3d-O03-segment-hover-highlight.png`, `3d-M04-segment-hover-label.png` |
+| O01 | Connectivity heat overlay | **Pass (fixed in C65).** Heat alpha raised for 3D (boost +0.30, capped 0.88) so the tint reads at wide framing and in every season; 2D unchanged. Shots `C65/*-heat-*` | `3d-O02-connectivity-heat.png` |
+| O02 | Segment hover highlight (ADR 0021, #84) | **Pass (fixed in C65).** Segment hover is a stronger violet fill with a white outline, lifted over models so roads no longer bury it. Shots `C65/*-segment-*` | `3d-O03-segment-hover-highlight.png`, `3d-M04-segment-hover-label.png` |
 | M01 | M or Add crossing opens the world map | **Pass** | `3d-M01-world-view-opens.png` |
 | M02 | Sub-area hover summary (#106) | **Pass.** "7 segments, 1 existing crossing" | `3d-M02-sub-area-summary-hover.png` |
 | M03 | Zoom flies into segment mode and the live world shows through (ADR 0021) | **Pass.** At 24 px asked, 24.0 px measured, mode SEGMENT. Thresholds were re-tuned in C56 | `3d-M03-segment-zoom-activates.png` |
@@ -89,7 +89,7 @@ All of these are CanvasLayers that sit over either renderer unchanged. They show
 
 | # | 2D behaviour | 3D | Shot |
 |---|---|---|---|
-| P01 | F5 / F9 round-trip restores budget, crossings, clock and the look of the world | **Fail.** Budget, crossings and clock restore. **The 3D season look does not.** Saving in winter and loading from a spring game leaves the 3D renderer on `spring` with the clock on winter, because `restore` announces nothing and the renderer only changes season on `season_changed`. Reproduced in a probe: after F9, `renderer season=spring clock=winter`. Continue from the title screen takes the same path. 2D reads the world's state each frame and is not affected | `3d-P01-save-load-round-trip.png` (state restored, look is whatever it was before the load) |
+| P01 | F5 / F9 round-trip restores budget, crossings, clock and the look of the world | **Pass (fixed in C65).** `WorldRenderer3D` follows the clock's season on every frame it changes without a `season_changed` (a restore); test `season_look_test.gd::test_a_load_puts_the_renderer_on_the_loaded_season` reproduces the probe | `3d-P01-save-load-round-trip.png` (state restored, look is whatever it was before the load) |
 | P02 | Autosave on each season | **Pass** | `3d-P02-autosave.png` |
 | L01 | Phone layout (compact bar, 44 pt targets) | **Pass** at 2400 x 1080, 420 dpi | `3d-L01-phone-layout.png` |
 

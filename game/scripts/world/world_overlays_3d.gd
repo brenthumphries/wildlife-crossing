@@ -20,6 +20,21 @@ const PRIORITY_HEAT := 1
 const PRIORITY_SEGMENT := 2
 const PRIORITY_BUILD := 3
 const PRIORITY_RING := 4
+const PRIORITY_OUTLINE := 5
+## 3D-only legibility (C65). The 2D constants stay as they are; under the season grade and
+## over forest they were too faint, so 3D draws stronger fills and white-edged outlines.
+## Chosen build tiles: a bright blue (2D's meaning), near opaque, outlined.
+const COLOR_CHOSEN_3D := Color(0.20, 0.45, 1.0, 0.92)
+## Segment hover: the same violet as 2D, raised in strength and outlined.
+const COLOR_SEGMENT_3D := Color(0.72, 0.38, 1.0, 0.85)
+const COLOR_OUTLINE := Color(1.0, 1.0, 1.0, 0.95)
+const OUTLINE_WIDTH := 0.10
+## A completed overpass: the gold 2D draws, laid along the span so the pieces read as one line.
+const COLOR_SPAN_3D := Color(0.95, 0.78, 0.18, 0.62)
+const SPAN_TYPE := "overpass"
+## Added to the heat's alpha (the PRD's 40% disappears under a season grade at wide framing).
+const HEAT_ALPHA_BOOST := 0.30
+const HEAT_ALPHA_MAX := 0.88
 
 ## Set by WorldRenderer3D. The renderer carries the build and hover state Main
 ## sets; the overlay only reads it.
@@ -33,6 +48,9 @@ var _segment: MultiMeshInstance3D
 var _chosen: MultiMeshInstance3D
 var _hover: MultiMeshInstance3D
 var _rings: MultiMeshInstance3D
+var _chosen_outline: MultiMeshInstance3D
+var _segment_outline: MultiMeshInstance3D
+var _span: MultiMeshInstance3D
 var _hex_mesh: ArrayMesh
 ## The tiles the heat layer drew last, with their base alpha, so the pulse can
 ## rewrite just the pulsing ones each frame.
@@ -47,6 +65,11 @@ func _ready() -> void:
 	_segment = _layer("SegmentHover", _hex_mesh, PRIORITY_SEGMENT)
 	_chosen = _layer("BuildChosen", _hex_mesh, PRIORITY_BUILD)
 	_hover = _layer("BuildHover", _hex_mesh, PRIORITY_BUILD + 1)
+	_span = _layer("CrossingSpan", build_hex_mesh(HEX), PRIORITY_HEAT)
+	var outline := build_outline_mesh(HEX * DECAL_FILL, OUTLINE_WIDTH)
+	_chosen_outline = _layer("BuildChosenOutline", outline, PRIORITY_OUTLINE)
+	_segment_outline = _layer("SegmentOutline", build_outline_mesh(HEX * DECAL_FILL, OUTLINE_WIDTH),
+			PRIORITY_OUTLINE)
 	_rings = _layer("HotspotRings", build_ring_mesh(HEX * 0.5 * RING_RADIUS_FRACTION, RING_WIDTH),
 			PRIORITY_RING)
 
@@ -54,6 +77,7 @@ func _process(_delta: float) -> void:
 	if renderer == null or renderer.sim == null or renderer.sim.world == null:
 		return
 	_update_heat()
+	_update_span()
 	_update_segment()
 	_update_build()
 	_update_rings()
@@ -72,6 +96,7 @@ static func heat_cells(overlay: ConnectivityOverlay, world: WorldData) -> Array:
 		if overlay.is_pulse_tile(c):
 			col = overlay.pulse_color()
 		if col.a > 0.0:
+			col.a = minf(col.a + HEAT_ALPHA_BOOST, HEAT_ALPHA_MAX)
 			cells.append([c, col])
 	return cells
 
@@ -115,22 +140,36 @@ func _update_heat() -> void:
 	_fill(_heat, coords, colors, 0, true)
 
 func _update_segment() -> void:
-	_fill(_segment, on_board(renderer.sim.world, renderer.segment_hover_tiles),
-			WorldRenderer.COLOR_SEGMENT_HOVER, 1)
+	var tiles := on_board(renderer.sim.world, renderer.segment_hover_tiles)
+	_fill(_segment, tiles, COLOR_SEGMENT_3D, 1, true)
+	_fill(_segment_outline, tiles, COLOR_OUTLINE, 5, true)
+
+## Gold under every tile of a built overpass, full hex so neighbours touch.
+func _update_span() -> void:
+	var tiles: Array[Vector2i] = []
+	var covered: Dictionary = renderer.sim.infrastructure.coverage() \
+			if renderer.sim.infrastructure != null else {}
+	for c: Vector2i in covered:
+		if String(covered[c]) == SPAN_TYPE and renderer.sim.world.has_tile(c):
+			tiles.append(c)
+	_fill(_span, tiles, COLOR_SPAN_3D, 0, true)
 
 func _update_build() -> void:
 	var mode := renderer.build_mode
 	var world := renderer.sim.world
 	if mode == null:
 		_fill(_chosen, [], Color.WHITE, 2)
+		_fill(_chosen_outline, [], Color.WHITE, 2)
 		_fill(_hover, [], Color.WHITE, 3)
 		return
-	_fill(_chosen, on_board(world, mode.chosen_tiles()), WorldRenderer.COLOR_BUILD_CHOSEN, 2)
+	var chosen := on_board(world, mode.chosen_tiles())
+	_fill(_chosen, chosen, COLOR_CHOSEN_3D, 2, true)
+	_fill(_chosen_outline, chosen, COLOR_OUTLINE, 5, true)
 	var col: Variant = hover_color(mode, world, renderer.build_hover)
 	if col == null:
 		_fill(_hover, [], Color.WHITE, 3)
 	else:
-		_fill(_hover, [renderer.build_hover], col, 3)
+		_fill(_hover, [renderer.build_hover], col, 3, true)
 
 func _update_rings() -> void:
 	var coords: Array[Vector2i] = []
@@ -197,6 +236,24 @@ static func build_hex_mesh(flat_to_flat: float) -> ArrayMesh:
 		st.add_vertex(Vector3.ZERO)
 		st.add_vertex(Vector3(cos(a) * radius, 0.0, sin(a) * radius))
 		st.add_vertex(Vector3(cos(b) * radius, 0.0, sin(b) * radius))
+	return st.commit()
+
+## A flat hexagonal frame (pointy-top) `width` wide, its outer edge `flat_to_flat` across.
+static func build_outline_mesh(flat_to_flat: float, width: float) -> ArrayMesh:
+	var outer := flat_to_flat / sqrt(3.0)
+	var inner := outer - width / cos(deg_to_rad(30.0))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for k in 6:
+		var a := deg_to_rad(30.0 + 60.0 * k)
+		var b := deg_to_rad(30.0 + 60.0 * (k + 1))
+		var oa := Vector3(cos(a) * outer, 0.0, sin(a) * outer)
+		var ob := Vector3(cos(b) * outer, 0.0, sin(b) * outer)
+		var ia := Vector3(cos(a) * inner, 0.0, sin(a) * inner)
+		var ib := Vector3(cos(b) * inner, 0.0, sin(b) * inner)
+		for v: Vector3 in [ia, oa, ob, ia, ob, ib]:
+			st.add_vertex(v)
 	return st.commit()
 
 ## A flat ring in the y = 0 plane around the origin, `width` wide, its middle at `radius`.
