@@ -3,6 +3,8 @@
 ## rises to Good when a crossing adds a safe link.
 extends GutTest
 
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
+
 var _world: WorldData
 var _graph: ConnectivityGraph
 var _habitat: HabitatManager
@@ -18,7 +20,7 @@ func before_each() -> void:
 		treg[t["id"]] = t
 	var bg: Dictionary = _load_json("res://data/biome_groups.json")
 	_world = WorldData.new()
-	_world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_7.json"), treg)
+	_world.load_from_dict(WorldData.parse_file(MECHANICS_WORLD + "sub_area_7.json"), treg)
 	_graph = ConnectivityGraph.new()
 	_graph.build(_world, bg)
 	_habitat = HabitatManager.new()

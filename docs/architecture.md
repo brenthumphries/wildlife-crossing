@@ -57,6 +57,7 @@ table when implemented.
 | Save/load | `systems/save_manager.gd` | — | JSON, versioned, atomic ([ADR 0005](adr/0005-save-file-format.md)) |
 | Player settings | `systems/game_settings.gd` | — | `user://settings.cfg` (ConfigFile); text size today. Not part of the save |
 | Narrative/cultural content surfacing | `systems/narrative_manager.gd` | — | Unlock beats, land acknowledgment, entity briefs (data-driven) |
+| World view seam: tile → world, screen → tile, sub-area framing | `world/world_view.gd` (abstract), `world/world_view_3d.gd` | — | The one seam between the simulation and whatever draws it; every caller holds a `WorldView` and never a projection. `WorldView3D` is the only implementation since C63 (the 2D view and the `--renderer` flag are gone) ([ADR 0023](adr/0023-3d-presentation-layer.md)) |
 | UI: world map + selection mode | `ui/world_select_controller.gd` | `ui/WorldSelectMap.tscn` (selection mode) | Continuous zoom; locked-area treatment. Renamed from `WorldMap.tscn` to avoid the collision with the simulated `world/WorldMap.tscn` ([ADR 0013](adr/0013-scaffolding-conventions.md)) |
 | UI: connectivity overlay | `ui/connectivity_overlay.gd` | `ui/ConnectivityOverlay.tscn` | Orange→teal heatmap, 40% opacity |
 | UI: confirmation panel | `ui/confirm_panel.gd` | `ui/ConfirmPanel.tscn` | Segment label, budget, connectivity note |
@@ -113,42 +114,43 @@ Main (Node)
 ├── Debug                 │   parented to the root viewport, not Main)
 ├── SpeciesRegistry      ─┘
 │
-└── Game (Node2D)                         # root of an active session
-    ├── World (Node2D)                    # the simulated world
-    │   ├── WorldMap (TileMapLayer set)   # render output; generated at load from data/world/<sub_area>.json (ADR 0006), not read back by the sim
-    │   │   ├── TerrainLayer
-    │   │   ├── HazardLayer               # is_hazardous / is_impassable tiles
-    │   │   └── CrossingLayer             # placed crossing tiles
-    │   ├── Patches (Node)                # habitat patch nodes (data-backed)
-    │   ├── Animals (Node)                # active Animal instances
-    │   └── Simulation (Node)             # owns the system objects below
-    │       ├── world_data
-    │       ├── connectivity_graph
-    │       ├── habitat_manager
-    │       ├── species_manager
-    │       ├── pathfinding
-    │       ├── population_model
-    │       ├── infrastructure_manager
-    │       ├── economy_manager
-    │       ├── information_manager
-    │       ├── permissions_manager
-    │       ├── season_manager
-    │       ├── time_controller
-    │       ├── milestone_tracker
-    │       └── narrative_manager
-    ├── Camera2D                          # continuous zoom; drives segment-zoom threshold
-    └── UILayer (CanvasLayer)
-        ├── BudgetHUD
-        ├── TimeControls
-        ├── SeasonCalendar
-        ├── MilestoneTrack
-        ├── WorldMapController            # selection mode (continuous zoom)
-        │   ├── ConnectivityOverlay
+└── Game (Node2D)                         # root of an active session (`Main`); the UI is 2D, the world is 3D
+    ├── Simulation (Node)                 # owns the system objects below; holds no view state
+    │   ├── world_data
+    │   ├── connectivity_graph
+    │   ├── habitat_manager
+    │   ├── species_manager
+    │   ├── pathfinding
+    │   ├── population_model
+    │   ├── infrastructure_manager
+    │   ├── economy_manager
+    │   ├── information_manager
+    │   ├── permissions_manager
+    │   ├── season_manager
+    │   ├── time_controller
+    │   ├── milestone_tracker
+    │   └── narrative_manager
+    ├── WorldRenderer3D (Node3D)          # the view of the simulated world (ADR 0023); reads the sim, never feeds it
+    │   ├── terrain                       # hex tiles as MultiMeshes of Blender models (`assets/models/`), raised by `elevation`
+    │   ├── overlays                      # heat, build preview, segment hover, hotspot rings (WorldOverlays3D)
+    │   ├── agents                        # one billboard MultiMesh per species (AgentBillboards)
+    │   └── DirectionalLight3D + WorldEnvironment   # sun and seasonal grade (SeasonLook)
+    ├── CameraRig3D (Node3D)              # orbit camera: pan, zoom, rotate, tilt; its `Camera3D` drives the segment-zoom threshold
+    ├── ConnectivityOverlay (Node)        # scores, labels and pulse; drawn in 3D by WorldOverlays3D
+    └── CanvasLayers (UI, 2D)             # HUD, toolbar, pause menu, panels, minigames
+        ├── BudgetHUD / TimeControls / SeasonCalendar / MilestoneTrack
+        ├── WorldSelectController         # selection mode; corridor world map and segment zoom
         │   └── ConfirmPanel
-        ├── BuildPalette
-        ├── InspectPanel
-        └── EntityProfile
+        ├── InfoPanel / InspectPanel / EntityProfile
+        └── PauseMenu                     # touch devices
 ```
+
+> **Amended 2026-12-09 (ADR 0023, v0.3.0).** The world is drawn in 3D. There is no
+> `WorldMap` `TileMapLayer` set, `Camera2D` or 2D `Animal` node any more: terrain is
+> `MultiMeshInstance3D`s of Blender-made glTF models, animals are camera-facing billboard
+> sprites rendered from Blender models, and the camera is an orbit rig. The simulation
+> is unchanged. The generated `WorldMap.tscn` and `Animal.tscn` of the 2D design are not
+> part of the tree; `scenes/world/Animal.tscn` is left over from it.
 
 Systems under `Simulation` are instantiated and owned by a `simulation.gd`
 coordinator that wires their signals in `_ready()` (connections are made in

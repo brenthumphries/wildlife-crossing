@@ -104,3 +104,13 @@ load. The bridge is one-way: `data/` → tilemap.**
   sub-area's `playable_tile_count` tolerance).
 - A2 (patch compatibility) and A6 (habitat-quality sub-formulae) can now be
   decided against a real authored map.
+
+## Amendment, 2026-12-09: no `TileMapLayer`, and an `elevation` field
+
+[ADR 0023](0023-3d-presentation-layer.md) replaced the generated `TileMapLayer` set with a 3D renderer that is built from the
+same world data at load. The bridge is still one way (`data/` to view) and the simulation
+still never reads the view. Two things changed in the data: world files are now generated
+from real elevation, land cover, rivers and roads by `tools/geo_build.py`
+([ADR 0025](0025-real-geography-maps-and-data.md)), and each cell carries an `elevation`
+(`data_version` 2; see `data-schemas` §12). Hand-painting a map in the Godot editor is no
+longer a supported route.

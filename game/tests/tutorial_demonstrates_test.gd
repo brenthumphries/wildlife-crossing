@@ -14,6 +14,8 @@
 ## have to be rewritten every time a constant is tweaked.
 extends GutTest
 
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
+
 const SEG := "s7_trans_canada_bow_a"
 const SUB_AREA := 7
 const SEED := 42
@@ -44,7 +46,7 @@ func _registries() -> Dictionary:
 	for c in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var seg: Dictionary = {}
-	for s in _load_json("res://data/segments.json")["segments"]:
+	for s in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		seg[s["id"]] = s
 	return { "tiles": treg, "species": sreg, "infrastructure": ireg, "segments": seg,
 		"biome_groups": _load_json("res://data/biome_groups.json") }
@@ -53,7 +55,7 @@ func _registries() -> Dictionary:
 func _deaths_in_one_day(span: Array) -> int:
 	var sim: Simulation = Simulation.new()
 	autofree(sim)
-	sim.load_world(SUB_AREA, _registries(), SEED)
+	sim.load_world(SUB_AREA, _registries(), SEED, MECHANICS_WORLD)
 	var deaths: Array = []
 	sim.species.animal_died.connect(func(_sid: String, _tile: Vector2i, _cause: String) -> void:
 		deaths.append(1))
@@ -70,7 +72,7 @@ func _deaths_in_one_day(span: Array) -> int:
 func test_the_tutorial_corridor_has_no_safe_detour() -> void:
 	var sim: Simulation = Simulation.new()
 	autofree(sim)
-	sim.load_world(SUB_AREA, _registries(), SEED)
+	sim.load_world(SUB_AREA, _registries(), SEED, MECHANICS_WORLD)
 	var west := Vector2i(0, 0)
 	var east := Vector2i(25, 9)
 	assert_true(sim.world.is_walkable(west), "west probe tile is walkable")

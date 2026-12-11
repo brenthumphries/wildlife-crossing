@@ -58,6 +58,12 @@ flags from [`wildlife-overpass-crossing`](../obsidian-vault/prd/wildlife-overpas
 
 **Invariant:** `is_impassable` and `is_hazardous` are never both true.
 
+**`railway`** (C51) is a `terrain` tile, not a hazard: passable, no mortality, biome
+`grassland` (the open right-of-way). A railway with no biome would split every valley
+patch along its length with no crossing the player could build over it. Train strikes
+are real mortality for grizzlies in the Bow Valley; making the railway a hazard is a
+later balance decision, not a default.
+
 ```json
 {
   "data_version": 1,
@@ -213,6 +219,18 @@ Boundaries are fixed in world data; the player never edits them.
 | `surround_tiles` | array<[q,r]> | no | buffer tiles for fencing/guidance constructs |
 | `hazard_type` | enum | yes | dominant hazard: `road` \| `river` \| `barrier` |
 | `connectivity_note` | string | no | one-line note shown in the confirm panel |
+| `site_basis` | enum | no | `real` (a documented crossing structure or location) \| `inferred`. Written by `tools/geo_build.py` for derived segments (C51) |
+| `site_source` | string | no | what the site rests on: source and how its position was fixed |
+| `site_centre` | [q,r] | no | the hazard hex the segment is cut around |
+| `site_span` | array<[q,r]> | no | a minimal valid span (ADR 0016 two-sided core) the pipeline verified joins two habitat regions; one hex, or two where a river hugs the highway |
+| `site_snap_hexes` | int | no | hexes between the site's real/inferred position and `site_centre` |
+| `site_joins_hexes` | int | no | size of the smaller habitat region that span joins |
+
+Derived segments (C51): a playable sub-area's segments are generated from its real map
+by `tools/geo_build.py` from the crossing sites in `tools/geo_overrides/sub_area_<n>.json`.
+Do not hand-edit them; edit the site and rerun. A derived segment may mix hazard types
+(`hazard_type` is the dominant one): where the Bow runs beside the highway, the river
+hexes along that stretch join the segment so a span can reach habitat on the far bank.
 
 ```json
 {
@@ -454,6 +472,8 @@ The exact expression for each quality term (`terrain_base`, `size_factor`,
 | `DAYS_PER_SEASON` | 90 | in-game days per season |
 | `SEGMENT_ZOOM_ACTIVATE_PX` | 16 | tile flat-to-flat px to enter segment mode |
 | `SEGMENT_ZOOM_DEACTIVATE_PX` | 12 | hysteresis: tile px to leave segment mode |
+| `SEGMENT_ZOOM_3D_ACTIVATE_PX` | 20 | 3D view: tile px at the camera focus to enter segment mode (C56) |
+| `SEGMENT_ZOOM_3D_DEACTIVATE_PX` | 15 | 3D view: tile px at the camera focus to leave segment mode (C56) |
 | `CROSSING_FEEDBACK_COALESCE_SECONDS` | 2.0 | window for "+N" coalescing of `animal_crossed` |
 | `TRUST_THRESHOLD_DEFAULT` | 100 | default unlock threshold |
 | `MAX_AGENTS_PER_VISIBLE_PATCH` | 8 | hard cap on rendered agents per species per visible patch ([ADR 0009](adr/0009-population-seeding-and-agent-rendering.md)) |
@@ -500,8 +520,8 @@ The exact expression for each quality term (`terrain_base`, `size_factor`,
 ## 12. World-map schema (`data/world/<sub_area>.json`)
 
 The per-coordinate terrain map for one sub-area: which tile sits at each
-`[q, r]`. This is the source of truth for terrain; the `TileMapLayer` is
-generated from it at load and never read back ([ADR 0006](adr/0006-world-map-authoring.md)).
+`[q, r]`. This is the source of truth for terrain; the 3D renderer is
+built from it at load and never read back ([ADR 0006](adr/0006-world-map-authoring.md), amended for ADR 0023).
 Each cell references a `tiles.json` `id` (§2), so this file carries placement
 only — never tile properties. One file per sub-area, named `sub_area_<n>.json`.
 
@@ -511,6 +531,9 @@ only — never tile properties. One file per sub-area, named `sub_area_<n>.json`
 | `sub_area_id` | int | yes | the sub-area this map belongs to (§4) |
 | `origin` | [q,r] | yes | axial coordinate of this sub-area's local origin in world space |
 | `cells` | array<cell> | yes | explicit per-coordinate tile placements (see below) |
+| `elevation_step_m` | int | v2 | metres of real height per `elevation` unit (125, [ADR 0023](adr/0023-3d-presentation-layer.md)) |
+| `elevation_base_m` | int | v2 | real height in metres of `elevation` 0 (the window's lowest hex, floored to a step) |
+| `window` | object | no | provenance: `centre_lat`, `centre_lon`, `hex_km`, `cols`, `rows`, `centred_on`. Written by `tools/geo_build.py`; never read by the game |
 | `regions` | array<region> | no | compact fill form for large uniform areas; expanded before `cells` are applied |
 
 **Cell object** (explicit placement):
@@ -520,6 +543,7 @@ only — never tile properties. One file per sub-area, named `sub_area_<n>.json`
 | `q` | int | yes | axial column ([ADR 0002](adr/0002-hex-grid-topology.md)) |
 | `r` | int | yes | axial row |
 | `tile` | string | yes | a `tiles.json` `id`; resolves to terrain/hazard/barrier/crossing |
+| `elevation` | int | no (v2: always written) | whole steps above `elevation_base_m`; defaults to 0. View data for the 3D renderer — the simulation never reads it (`WorldData.elevation_at`) |
 
 **Region object** (compact fill, optional — for large maps):
 
@@ -534,6 +558,17 @@ region fill at the same `[q, r]`. A coordinate may appear at most once in the
 final resolved grid. Cells whose `tile` has `category: "crossing"` are not
 authored here in Phase 1 (crossings are placed at runtime); the terrain beneath a
 crossing is the authored terrain/hazard cell.
+
+**Version history.** `data_version` 1 is the hand-authored shape (regions and sparse
+cells, no elevation). **Version 2** (C49, [ADR 0025](adr/0025-real-geography-maps-and-data.md))
+is generated by `tools/geo_build.py` from real elevation, land cover, rivers and roads:
+explicit cells only, one per hex of an 80 × 50 pointy-top window (4000 hexes, about 1 km
+flat-to-flat), each with an `elevation`, unless the sub-area's override in
+`tools/geo_overrides/` sets another window (Bow Valley: 72 × 56, 4032 hexes, so Lake
+Louise, Banff and Canmore all fit; C51). The loader still accepts the version 1 shape.
+Axial `q` is shifted so every `q` is ≥ 0 and the window is a screen rectangle; `r` runs
+south from 0. Do not hand-edit version 2 files: change the class table in `geo_build.py`
+and rerun it.
 
 ```json
 {
@@ -551,10 +586,10 @@ crossing is the authored terrain/hazard cell.
 }
 ```
 
-The `TileMapLayer` set is populated from the resolved grid at load: each cell is
-routed to `TerrainLayer`, `HazardLayer`, or `CrossingLayer` by its tile's
-`category` (§2). Patch derivation, mortality, and pathfinding read this grid and
-the registry — never the painted tilemap.
+`WorldRenderer3D` draws the resolved grid at load: each cell picks a model by its tile's
+`id` and `category` (§2) and a height from `elevation`. (v0.1.0 and v0.2.0 routed cells to a
+`TileMapLayer` set; ADR 0023 removed it.) Patch derivation, mortality, and pathfinding read this
+grid and the registry — never what is drawn.
 
 ## 13. Biome-compatibility schema (`data/biome_groups.json`)
 

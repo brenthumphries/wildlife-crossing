@@ -5,6 +5,8 @@
 ## test-plan §2).
 extends GutTest
 
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
+
 var _world: WorldData
 var _graph: ConnectivityGraph
 var _infra: InfrastructureManager
@@ -17,7 +19,7 @@ func _load_json(path: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 func _segment_tiles(id: String) -> Array:
-	for s in _load_json("res://data/segments.json")["segments"]:
+	for s in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		if s["id"] == id:
 			return s["tiles"]
 	return []
@@ -31,10 +33,10 @@ func before_each() -> void:
 	for c in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var sreg: Dictionary = {}
-	for s in _load_json("res://data/segments.json")["segments"]:
+	for s in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		sreg[s["id"]] = s
 	_world = WorldData.new()
-	_world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_7.json"), treg)
+	_world.load_from_dict(WorldData.parse_file(MECHANICS_WORLD + "sub_area_7.json"), treg)
 	_graph = ConnectivityGraph.new()
 	_graph.build(_world, bg)
 	_infra = InfrastructureManager.new()
@@ -54,10 +56,10 @@ func _infra_for_sub_area(sa: int) -> InfrastructureManager:
 	for c in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var sreg: Dictionary = {}
-	for s in _load_json("res://data/segments.json")["segments"]:
+	for s in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		sreg[s["id"]] = s
 	var world := WorldData.new()
-	world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_%d.json" % sa), treg)
+	world.load_from_dict(WorldData.parse_file(MECHANICS_WORLD + "sub_area_%d.json" % sa), treg)
 	var graph := ConnectivityGraph.new()
 	graph.build(world, bg)
 	var infra := InfrastructureManager.new()

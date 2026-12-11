@@ -1,6 +1,8 @@
 ## Tests for WorldData grid building and queries (ADR 0006, data-schemas §12).
 extends GutTest
 
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
+
 var _tiles := {
 	"forest": { "is_impassable": false, "is_hazardous": false, "biome": "forest" },
 	"alpine_meadow": { "is_impassable": false, "is_hazardous": false, "biome": "alpine" },
@@ -47,7 +49,7 @@ func test_neighbors_in_bounds() -> void:
 	assert_eq(wd.neighbors_in_bounds(Vector2i(1, 1)).size(), 6, "interior cell has all six")
 
 func test_loads_real_tutorial_map() -> void:
-	var map := WorldData.parse_file("res://data/world/sub_area_7.json")
+	var map := WorldData.parse_file(MECHANICS_WORLD + "sub_area_7.json")
 	assert_false(map.is_empty(), "sub_area_7.json parses")
 	var wd := WorldData.new()
 	wd.load_from_dict(map, _tiles)
@@ -55,3 +57,11 @@ func test_loads_real_tutorial_map() -> void:
 	assert_gt(wd.tile_count(), 200, "tutorial map has a few hundred tiles")
 	# The Bow Valley road band splits the forest; a road cell sits mid-map.
 	assert_true(wd.is_hazardous(Vector2i(12, 5)), "the highway is hazardous")
+
+func test_elevation_is_view_data_defaulting_to_zero() -> void:
+	var wd := _build({ "sub_area_id": 1, "origin": [0, 0],
+		"cells": [ { "q": 0, "r": 0, "tile": "forest", "elevation": 7 },
+			{ "q": 1, "r": 0, "tile": "forest" } ] })
+	assert_eq(wd.elevation_at(Vector2i(0, 0)), 7, "a cell's elevation steps load")
+	assert_eq(wd.elevation_at(Vector2i(1, 0)), 0, "a cell without elevation reads as 0 (old shape)")
+	assert_eq(wd.elevation_at(Vector2i(9, 9)), 0, "an unmapped coordinate reads as 0")

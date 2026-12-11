@@ -3,7 +3,9 @@
 ## locked sub-area gating, and Escape exit (crossing-location-selection PRD P0;
 ## roadmap Phase 2; ADR 0013 naming; ADR 0002 flat-to-flat zoom measure). At
 ## segment zoom the card grid gives way to the live world: this controller
-## drives the world camera and draws nothing over it (ADR 0021). Zoom comes from
+## frames the world view and draws nothing over it (ADR 0021). The thresholds
+## and the tile size they read both come through the WorldView seam (ADR 0023),
+## so a 3D view measures at its camera's focus with its own values (C56). Zoom comes from
 ## the mouse wheel, a Mac trackpad's two-finger scroll (pan gesture) and its
 ## pinch (magnify gesture); all three step through `zoom_in()`/`zoom_out()`.
 ## C30: hovering a card shows a name + summary tooltip, and every label takes its
@@ -18,7 +20,7 @@ signal segment_mode_exited()
 signal sub_area_focused(sub_area_id: int)
 signal zoom_blocked(sub_area_id: int)
 ## A left click in segment mode, in screen (viewport) pixels. The controller
-## does no picking itself: the owner resolves it against the world camera.
+## does no picking itself: the owner resolves it through the world view.
 signal segment_clicked(screen_position: Vector2)
 ## The hover highlight changed: the tiles of the dangerous segment under the
 ## cursor, or empty when it was cleared (PRD rule 9). Hex coordinates.
@@ -35,9 +37,13 @@ const ZOOM_STEP := 1.25                    # multiplicative scroll-wheel step
 ## Pan-gesture delta.y that makes one zoom step. A macOS two-finger swipe streams
 ## many small deltas; accumulating them keeps one swipe to a few steps. Tune by feel.
 const PAN_DELTA_PER_STEP := 4.0
+## A measured tile within this of a threshold counts as on it: a 3D view reads
+## its tile back through float32 camera positions, so 20 px comes back 19.9999.
+const THRESHOLD_TOLERANCE_PX := 0.01
 ## A locked sub-area is blocked at its boundary: on-screen tile size is held at
 ## or below the segment-mode deactivate threshold, so segment-level resolution
-## is unreachable inside it (PRD rule 5).
+## is unreachable inside it (PRD rule 5). This is the value with no world view
+## attached; `locked_max_tile_px()` reads the view's own threshold.
 const LOCKED_MAX_TILE_PX := float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
 
 # --- world-map card layout: color-fill placeholder, or real art where a
@@ -58,6 +64,9 @@ const COLOR_LABEL_SCRIM := Color(0.0, 0.0, 0.0, 0.45)   # legibility backing ove
 const CARD_TEXT_INSET := 8.0
 const CARD_MAX_NAME_LINES := 3
 const HEADER_MARGIN := 12.0                       # gap under the header zone before the grid
+const EXIT_LABEL := "Exit map"
+## A HUD zone wider than this share of the screen is a top bar, not a corner panel (C46).
+const FULL_WIDTH_ZONE_FRACTION := 0.7
 ## The header's own zone (ATT-168): top-centre, between the HUD's clock panel and
 ## budget panel, on a backing like theirs. Its edges come from the HUD panels'
 ## real rectangles (`attach_reserved_zones`), never from a fixed pixel.
@@ -75,7 +84,27 @@ const COLOR_TOOLTIP_BG := Color(0.05, 0.07, 0.06, 0.95)
 const TOOLTIP_OFFSET := Vector2(16.0, 20.0)       # cursor → tooltip top-left
 const TOOLTIP_PADDING := Vector2(8.0, 4.0)
 const COLOR_TOOLTIP_BACKING := Color(0.05, 0.07, 0.06, 0.85)
+## On touch a tooltip sits wholly above the finger, which would cover one drawn
+## at the mouse offsets: its bottom edge this far above the touch point, and
+## below the finger by the same gap when there is no room above (C45).
+const TOUCH_TOOLTIP_CLEARANCE := 48.0
+## How far left of the finger a touch tooltip starts, so it centres roughly on it.
+const TOUCH_TOOLTIP_LEFT := 40.0
 
+## The corridor map (C50): its outline and label colours, and how long the fly-in takes.
+const COLOR_OUTLINE_LOCKED := Color(0.86, 0.86, 0.84, 0.55)
+const COLOR_OUTLINE_OPEN := Color("#E3B94F")
+const COLOR_OUTLINE_HOVER := Color(1.0, 1.0, 1.0, 0.95)
+const OUTLINE_WIDTH := 1.5
+const OUTLINE_WIDTH_OPEN := 3.0
+## A sub-area's label is drawn once its outline spans this many pixels, so the overview stays legible.
+const LABEL_MIN_OUTLINE_PX := 26.0
+const FLY_IN_SECONDS := 1.1
+## The zoom the fly-in ends on, as a multiple of the zoom that starts segment mode's reveal.
+const FLY_IN_ZOOM_MARGIN := 1.02
+
+var _profile := PhoneLayout.Profile.new()
+var _exit_button: Button
 var mode := Mode.INACTIVE
 var zoom := ZOOM_MIN
 var focused_sub_area_id := 0
@@ -102,11 +131,11 @@ var _hover_position := Vector2.ZERO
 var _pan_pending := 0.0
 var _magnify_pending := 0.0
 
-# The world camera this controller drives while the live world shows through
-# (ADR 0021), the sub-area id → world-space centre resolver Main supplies, and
+# The world view this controller frames while the live world shows through
+# (ADR 0021, ADR 0023 seam), the sub-area id → tiles resolver Main supplies, and
 # the player's own framing, saved on reveal and restored when it ends.
-var _world_camera: Camera2D = null
-var _world_centre_of: Callable
+var _world_view: WorldView = null
+var _world_tiles_of: Callable
 # Hover picking, supplied by Main: screen position → segment record ({} when
 # none), and tile coordinate → whether that tile is impassable or hazardous.
 var _hover_pick: Callable
@@ -119,11 +148,23 @@ var _hover_screen_position := Vector2.ZERO
 # in screen pixels. The header sits between them.
 var _reserved_zones: Callable
 var _reserved_zones_seen: Array[Rect2] = []
-var _camera_saved := false
-var _saved_camera_position := Vector2.ZERO
-var _saved_camera_zoom := Vector2.ONE
+var _framing_saved := false
+## The corridor map view (C50), or null: the card grid is the fallback when the map file is missing.
+var _corridor_view: CorridorMapView = null
+var _corridor: CorridorMap = null
+var _hovered_sub_area_id := 0
+## The zoom a fly-in is easing toward, or 0 when none runs.
+var _fly_goal_zoom := 0.0
+# Supplied by Main: `(event: InputEvent) -> void`, the InputRouter's feed. Touch
+# on this screen goes there; its intents come back as tap_at / inspect_at /
+# zoom_by_factor / end_touch_inspect (C45).
+var _route_touch: Callable
+# True while the hover facts on screen came from a finger, not the mouse.
+var _touch_inspect := false
+var _saved_framing: Dictionary = {}
 
 func _ready() -> void:
+	_build_exit_button()
 	var bus := get_node_or_null("/root/EventBus")
 	if bus:
 		bus.sub_area_unlocked.connect(_on_event_bus_sub_area_unlocked)
@@ -133,6 +174,37 @@ func _ready() -> void:
 		if registry:
 			setup(registry.sub_areas)
 	hide()
+
+## Fit the screen to the device (C46): touch devices get an on-screen Exit button (Escape's twin)
+## and the header says "tap" and "pinch"; the header and the cards keep inside the safe area.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	_profile = profile
+	_build_exit_button()
+	_exit_button.visible = profile.touch
+	PhoneLayout.pin(_exit_button, Control.PRESET_BOTTOM_LEFT, Hud.STACK_MARGIN, profile.insets)
+	_exit_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	queue_redraw()
+
+# The cards stop above the Exit button, so the two never overlap.
+func _grid_bottom_margin() -> float:
+	if not _profile.touch:
+		return GRID_BOTTOM_MARGIN
+	return GRID_BOTTOM_MARGIN + PhoneLayout.min_touch_px() + Hud.STACK_MARGIN + _profile.insets.bottom
+
+## The on-screen Exit button, for tests.
+func exit_button() -> Button:
+	return _exit_button
+
+func _build_exit_button() -> void:
+	if _exit_button != null:
+		return
+	_exit_button = Button.new()
+	_exit_button.text = EXIT_LABEL
+	_exit_button.focus_mode = Control.FOCUS_NONE
+	_exit_button.visible = false
+	_exit_button.add_theme_font_size_override("font_size", TextScale.size(TextScale.BODY))
+	_exit_button.pressed.connect(exit_selection_mode)
+	add_child(_exit_button)
 
 ## Provide sub-area records (id → record, the SpeciesRegistry.sub_areas shape)
 ## and derive the starting lock state from each record's `starts_unlocked`.
@@ -186,6 +258,8 @@ func enter_selection_mode() -> void:
 		return
 	mode = Mode.WORLD
 	zoom = ZOOM_MIN
+	_fly_goal_zoom = 0.0
+	_sync_corridor()
 	_pan_pending = 0.0
 	_magnify_pending = 0.0
 	show()
@@ -203,7 +277,10 @@ func exit_selection_mode(cancelled: bool = true) -> void:
 	mode = Mode.INACTIVE
 	clear_hover()
 	_hovered_card_id = 0
-	_sync_world_camera()   # restores the player's camera before anyone hears of the exit
+	_hovered_sub_area_id = 0
+	_fly_goal_zoom = 0.0
+	_touch_inspect = false
+	_sync_world_view()   # restores the player's framing before anyone hears of the exit
 	hide()
 	selection_mode_exited.emit()
 	if cancelled and is_inside_tree():
@@ -211,10 +288,35 @@ func exit_selection_mode(cancelled: bool = true) -> void:
 		if bus:
 			bus.selection_cancelled.emit()
 
-## On-screen tile size (flat-to-flat px) at the current zoom — the measure the
-## segment-mode thresholds are defined against.
+## On-screen tile size (flat-to-flat px) — the measure the segment-mode
+## thresholds read. While the live world is framed it is the world view's own
+## measure at its focus, through the seam; over the card grid, where no world
+## shows, it is the size the zoom asks for.
 func tile_px() -> float:
+	if _framing_saved and _world_view != null:
+		return _world_view.on_screen_tile_px()
+	return requested_tile_px()
+
+## The tile size the current zoom asks the world view for.
+func requested_tile_px() -> float:
 	return BASE_TILE_FLAT_TO_FLAT_PX * zoom
+
+## The tile size at which segment mode starts: the world view's value, or the
+## 2D constant with no view attached.
+func activate_px() -> float:
+	if _world_view != null:
+		return _world_view.segment_zoom_activate_px()
+	return float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX)
+
+## The tile size below which segment mode ends (the hysteresis floor).
+func deactivate_px() -> float:
+	if _world_view != null:
+		return _world_view.segment_zoom_deactivate_px()
+	return float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
+
+## The largest tile a locked focus may show: the deactivate threshold.
+func locked_max_tile_px() -> float:
+	return deactivate_px()
 
 ## Set the zoom level, clamping to global limits and to the locked-sub-area
 ## boundary; updates segment mode with hysteresis.
@@ -223,13 +325,18 @@ func set_zoom(value: float) -> void:
 		return
 	var clamped := clampf(value, ZOOM_MIN, ZOOM_MAX)
 	if not is_sub_area_unlocked(focused_sub_area_id):
-		var locked_max := LOCKED_MAX_TILE_PX / BASE_TILE_FLAT_TO_FLAT_PX
+		var locked_max := locked_max_tile_px() / BASE_TILE_FLAT_TO_FLAT_PX
 		if clamped > locked_max:
 			clamped = locked_max
 			zoom_blocked.emit(focused_sub_area_id)
 	zoom = clamped
+	_sync_corridor()
+	# Frame first, so the mode reads the tile the player will see; then, if the
+	# mode change ended the reveal, put the player's view back.
+	_sync_world_view()
 	_update_mode()
-	_sync_world_camera()
+	if not _wants_world():
+		_sync_world_view()
 	queue_redraw()
 
 func zoom_in() -> void:
@@ -280,7 +387,7 @@ func _zoom_by_steps(steps: int) -> void:
 			zoom_out()
 
 ## How far the live world has replaced the card grid, 0..1: 0 at world zoom
-## (below SEGMENT_ZOOM_DEACTIVATE_PX) and whenever focus is locked, rising
+## (at or below `deactivate_px()`) and whenever focus is locked, rising
 ## linearly across the hysteresis band, and 1 throughout segment mode. There is
 ## no loading step between the two — the cards fade as the world comes up.
 func world_reveal() -> float:
@@ -288,10 +395,7 @@ func world_reveal() -> float:
 		return 1.0
 	if mode != Mode.WORLD or not is_sub_area_unlocked(focused_sub_area_id):
 		return 0.0
-	var band := float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX) \
-			- float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)
-	return clampf(
-			(tile_px() - float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX)) / band, 0.0, 1.0)
+	return clampf((tile_px() - deactivate_px()) / (activate_px() - deactivate_px()), 0.0, 1.0)
 
 ## Opacity of this controller's own backdrop and card grid: the complement of
 ## `world_reveal()`. 0 in segment mode, so nothing it draws covers the world or
@@ -301,15 +405,93 @@ func card_layer_alpha() -> float:
 		return 0.0
 	return 1.0 - world_reveal()
 
-## Hand this controller the world camera to drive while the live world shows
-## through (ADR 0021). `centre_of(sub_area_id) -> Vector2` returns the world-space
-## point to centre on. The camera's own framing is saved when the reveal starts
-## and restored, exactly, when it ends.
-func attach_world_camera(camera: Camera2D, centre_of: Callable) -> void:
-	_world_camera = camera
-	_world_centre_of = centre_of
-	_camera_saved = false
-	_sync_world_camera()
+## Show the whole corridor as real relief behind this controller's outlines and labels, in
+## place of the card grid (C50, ADR 0025). Locked sub-areas get the desaturated treatment.
+func attach_corridor_map(map: CorridorMap) -> void:
+	if _corridor_view != null:
+		_corridor_view.queue_free()
+		_corridor_view = null
+	_corridor = map
+	if map == null:
+		queue_redraw()
+		return
+	_corridor_view = CorridorMapView.new()
+	_corridor_view.name = "CorridorMapView"
+	_corridor_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_corridor_view)
+	_corridor_view.set_map(map, _locked_ids())
+	_sync_corridor()
+	queue_redraw()
+
+## Whether the corridor map stands in for the card grid.
+func has_corridor_map() -> bool:
+	return _corridor_view != null
+
+## The corridor view, for the shot tool and the tests.
+func corridor_view() -> CorridorMapView:
+	return _corridor_view
+
+func _locked_ids() -> Array:
+	var ids: Array = []
+	for id: int in _sub_areas:
+		if not is_sub_area_unlocked(id):
+			ids.append(id)
+	ids.sort()
+	return ids
+
+## How far the camera has flown from the whole corridor toward the focused sub-area, 0..1: the
+## zoom's position between ZOOM_MIN and the zoom where the live world starts to show, on a log scale.
+func corridor_fly() -> float:
+	var end_zoom := deactivate_px() / BASE_TILE_FLAT_TO_FLAT_PX
+	return clampf(log(zoom / ZOOM_MIN) / log(end_zoom / ZOOM_MIN), 0.0, 1.0)
+
+# Point the corridor view at the current zoom and focus, fade it out as the live world comes up.
+func _sync_corridor() -> void:
+	if _corridor_view == null:
+		return
+	var alpha := card_layer_alpha()
+	_corridor_view.modulate.a = alpha
+	_corridor_view.viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS \
+			if alpha > 0.0 else SubViewport.UPDATE_DISABLED
+	_corridor_view.set_locked(_locked_ids())
+	_corridor_view.set_fly(corridor_fly(), _corridor.centre_of(focused_sub_area_id))
+
+## Pick a sub-area on the corridor map: focus it, and if it is open fly in to its live world.
+## A locked one only takes the focus (the camera drifts toward it, no closer than the lock allows).
+func select_sub_area(sub_area_id: int) -> void:
+	if mode != Mode.WORLD or not _sub_areas.has(sub_area_id):
+		return
+	set_focused_sub_area(sub_area_id)
+	if is_sub_area_unlocked(sub_area_id):
+		_fly_goal_zoom = activate_px() / BASE_TILE_FLAT_TO_FLAT_PX * FLY_IN_ZOOM_MARGIN
+	else:
+		_fly_goal_zoom = 0.0
+		zoom_blocked.emit(sub_area_id)
+	_sync_corridor()
+	queue_redraw()
+
+## Advance a running fly-in by `delta` seconds: the zoom eases toward its goal on a log scale.
+func advance_fly(delta: float) -> void:
+	if _fly_goal_zoom <= 0.0 or mode != Mode.WORLD:
+		_fly_goal_zoom = 0.0
+		return
+	var span := log(_fly_goal_zoom / ZOOM_MIN)
+	var rate := span / FLY_IN_SECONDS
+	var next := zoom * exp(rate * delta)
+	if next >= _fly_goal_zoom or rate <= 0.0:
+		next = _fly_goal_zoom
+		_fly_goal_zoom = 0.0
+	set_zoom(next)
+
+## Hand this controller the world view to frame while the live world shows
+## through (ADR 0021). `tiles_of(sub_area_id) -> Array` returns the hex
+## coordinates of the sub-area to frame. The view's own framing is saved when
+## the reveal starts and restored, exactly, when it ends.
+func attach_world_view(view: WorldView, tiles_of: Callable) -> void:
+	_world_view = view
+	_world_tiles_of = tiles_of
+	_framing_saved = false
+	_sync_world_view()
 
 ## Hand this controller the HUD panels the header must stay clear of:
 ## `zones() -> Array[Rect2]` returns their rectangles in screen pixels. The HUD
@@ -363,6 +545,8 @@ func update_hover(screen_position: Vector2) -> void:
 func card_at(screen_position: Vector2) -> int:
 	if mode != Mode.WORLD or card_layer_alpha() <= 0.0:
 		return 0
+	if _corridor_view != null:
+		return _corridor_view.sub_area_at_screen(screen_position)
 	var layout := _card_layout()
 	for id: int in layout["rects"]:
 		if (layout["rects"][id] as Rect2).has_point(screen_position):
@@ -374,12 +558,19 @@ func _update_card_hover(screen_position: Vector2) -> void:
 	if id == _hovered_card_id and (id == 0 or screen_position == _hover_position):
 		return
 	_hovered_card_id = id
+	_hovered_sub_area_id = id
 	_hover_position = screen_position
 	queue_redraw()
 
 ## The HUD panels resize a frame after a text-scale change; redraw when they move.
-func _process(_delta: float) -> void:
-	if mode == Mode.INACTIVE or not _reserved_zones.is_valid():
+func _process(delta: float) -> void:
+	if mode == Mode.INACTIVE:
+		return
+	if _fly_goal_zoom > 0.0:
+		advance_fly(delta)
+	if _corridor_view != null and _corridor_view.camera_moving():
+		queue_redraw()   # the outlines follow the camera
+	if not _reserved_zones.is_valid():
 		return
 	var zones: Array[Rect2] = []
 	zones.assign(_reserved_zones.call())
@@ -389,6 +580,67 @@ func _process(_delta: float) -> void:
 
 func _on_event_bus_text_scale_changed(_factor: float) -> void:
 	queue_redraw()
+
+# --- touch (C45): the InputRouter's intents while this screen is open ---------
+
+## Hand this controller the router's feed: `route(event: InputEvent) -> void`.
+func attach_touch_router(route: Callable) -> void:
+	_route_touch = route
+
+## A finger tapped at `screen_position`. In segment mode it picks the road
+## there, as a click does. On the card grid it pins that card's summary (the
+## hover tooltip), and a second tap on it, or a tap off it, takes it down.
+func tap_at(screen_position: Vector2) -> void:
+	if mode == Mode.SEGMENT:
+		end_touch_inspect()
+		segment_clicked.emit(screen_position)
+		return
+	if mode != Mode.WORLD:
+		return
+	var id := card_at(screen_position)
+	if _corridor_view != null and id != 0:
+		end_touch_inspect()
+		select_sub_area(id)
+	elif id != 0 and id != _hovered_card_id:
+		inspect_at(screen_position)
+	else:
+		end_touch_inspect()
+
+## A long-press at `screen_position`: show what hovering there shows (the
+## road's highlight and connectivity label, or a card's summary). It stays up
+## until the next tap, drag or pinch.
+func inspect_at(screen_position: Vector2) -> void:
+	_touch_inspect = true
+	update_hover(screen_position)
+	queue_redraw()
+
+## Take down any fact a finger put up.
+func end_touch_inspect() -> void:
+	if not _touch_inspect:
+		return
+	_touch_inspect = false
+	clear_hover()
+	_hovered_card_id = 0
+	queue_redraw()
+
+## A pinch by `factor` (> 1 spreads, zooming in), in whole zoom steps as a
+## trackpad pinch is.
+func zoom_by_factor(factor: float) -> void:
+	end_touch_inspect()
+	_apply_magnify(factor)
+
+## Top-left of a `box`-sized tooltip for a finger at `finger`: wholly above it
+## with TOUCH_TOOLTIP_CLEARANCE to spare, or below it by the same gap when that
+## would leave the top of the screen. Callers still clamp it to the screen.
+static func touch_tooltip_position(finger: Vector2, box: Vector2) -> Vector2:
+	var y := finger.y - TOUCH_TOOLTIP_CLEARANCE - box.y
+	if y < 0.0:
+		y = finger.y + TOUCH_TOOLTIP_CLEARANCE
+	return Vector2(finger.x - TOUCH_TOOLTIP_LEFT, y)
+
+## True while the facts on screen were put up by a finger.
+func is_touch_inspect() -> bool:
+	return _touch_inspect
 
 ## Drop the hover highlight.
 func clear_hover() -> void:
@@ -418,6 +670,8 @@ func tooltip_rect(text_size: Vector2) -> Rect2:
 		return Rect2()
 	var box := text_size + TOOLTIP_PADDING * 2.0
 	var pos := _hover_screen_position + TOOLTIP_OFFSET
+	if _touch_inspect:
+		pos = touch_tooltip_position(_hover_screen_position, box)
 	pos.x = clampf(pos.x, 0.0, maxf(0.0, size.x - box.x))
 	pos.y = clampf(pos.y, 0.0, maxf(0.0, size.y - box.y))
 	return Rect2(pos, box)
@@ -436,6 +690,7 @@ func set_focused_sub_area(sub_area_id: int) -> void:
 	focused_sub_area_id = sub_area_id
 	sub_area_focused.emit(sub_area_id)
 	set_zoom(zoom)
+	_sync_corridor()
 
 func is_sub_area_unlocked(sub_area_id: int) -> bool:
 	return bool(_unlocked.get(sub_area_id, false))
@@ -459,48 +714,59 @@ func card_texture(sub_area_id: int) -> Texture2D:
 ## (Phase 5); this controller only reflects it (PRD non-goal).
 func unlock_sub_area(sub_area_id: int) -> void:
 	_unlocked[sub_area_id] = true
-	_sync_world_camera()
+	_sync_corridor()
+	_sync_world_view()
 	queue_redraw()
 
 func _on_event_bus_sub_area_unlocked(sub_area_id: int, _entity_id: String) -> void:
 	unlock_sub_area(sub_area_id)
 
 # Apply the segment-mode state machine with hysteresis: activate at
-# ≥ SEGMENT_ZOOM_ACTIVATE_PX in an unlocked sub-area, deactivate below
-# SEGMENT_ZOOM_DEACTIVATE_PX or when focus lands on a locked sub-area.
+# ≥ activate_px() in an unlocked sub-area, deactivate below deactivate_px()
+# or when focus lands on a locked sub-area. Both read tile_px(). Leaving also
+# honours the request: a view that cannot show a tile below the floor (a 3D
+# boom at its farthest on a very tall screen) must not hold the player in.
 func _update_mode() -> void:
 	if mode == Mode.WORLD:
-		if tile_px() >= float(SimulationConstants.SEGMENT_ZOOM_ACTIVATE_PX) \
+		if tile_px() >= activate_px() - THRESHOLD_TOLERANCE_PX \
 				and is_sub_area_unlocked(focused_sub_area_id):
 			mode = Mode.SEGMENT
 			segment_mode_entered.emit(focused_sub_area_id)
 	elif mode == Mode.SEGMENT:
-		if tile_px() < float(SimulationConstants.SEGMENT_ZOOM_DEACTIVATE_PX) \
+		var smallest := minf(tile_px(), requested_tile_px())
+		if smallest < deactivate_px() - THRESHOLD_TOLERANCE_PX \
 				or not is_sub_area_unlocked(focused_sub_area_id):
 			mode = Mode.WORLD
 			clear_hover()
 			segment_mode_exited.emit()
 
-# Drive the world camera from this controller's zoom while any of the live
-# world shows: on-screen tile size equals `tile_px()` (the renderer's
-# flat-to-flat tile width times camera zoom), centred on the focused sub-area.
-# When the reveal ends, put back the camera the player had.
-func _sync_world_camera() -> void:
-	if _world_camera == null:
+# Frame the world view from this controller's zoom while any of the live
+# world shows, centred on the focused sub-area. When the reveal ends, put back
+# the framing the player had. The thresholds then read what the view reports,
+# so a view that shows a different size than asked (a 3D boom at its limit) is
+# judged by the tile on screen, never by the request.
+func _sync_world_view() -> void:
+	if _world_view == null:
 		return
-	if world_reveal() > 0.0:
-		if not _camera_saved:
-			_saved_camera_position = _world_camera.position
-			_saved_camera_zoom = _world_camera.zoom
-			_camera_saved = true
-		var camera_zoom := tile_px() / WorldRenderer.TILE_FLAT_TO_FLAT_PX
-		_world_camera.zoom = Vector2(camera_zoom, camera_zoom)
-		if _world_centre_of.is_valid():
-			_world_camera.position = _world_centre_of.call(focused_sub_area_id)
-	elif _camera_saved:
-		_world_camera.position = _saved_camera_position
-		_world_camera.zoom = _saved_camera_zoom
-		_camera_saved = false
+	if _wants_world():
+		if not _framing_saved:
+			_saved_framing = _world_view.capture_framing()
+			_framing_saved = true
+		var tiles: Array = []
+		if _world_tiles_of.is_valid():
+			tiles = _world_tiles_of.call(focused_sub_area_id)
+		_world_view.frame_tiles(tiles, requested_tile_px())
+	elif _framing_saved:
+		_world_view.restore_framing(_saved_framing)
+		_framing_saved = false
+
+# Whether the live world should show: always in segment mode, and in world mode
+# once the zoom asks for more than the deactivate size over an unlocked focus.
+func _wants_world() -> bool:
+	if mode == Mode.SEGMENT:
+		return true
+	return mode == Mode.WORLD and is_sub_area_unlocked(focused_sub_area_id) \
+			and requested_tile_px() > deactivate_px()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if mode == Mode.INACTIVE:
@@ -530,7 +796,21 @@ func _unhandled_input(event: InputEvent) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if mode == Mode.INACTIVE:
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if _route_touch.is_valid():
+			_route_touch.call(event)
+		if is_inside_tree():
+			accept_event()
+		return
+	# Mouse events emulated from a finger: the touch path above owns them, so a
+	# pinch's first finger never also "clicks" a road.
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) \
+			and event.device == InputEvent.DEVICE_ID_EMULATION:
+		if is_inside_tree():
+			accept_event()
+		return
 	if event is InputEventMouseMotion:
+		_touch_inspect = false
 		update_hover(event.position)
 		return
 	if event is InputEventPanGesture or event is InputEventMagnifyGesture:
@@ -549,6 +829,10 @@ func _gui_input(event: InputEvent) -> void:
 		zoom_out()
 	elif event.button_index == MOUSE_BUTTON_LEFT and mode == Mode.SEGMENT:
 		segment_clicked.emit(event.position)
+	elif event.button_index == MOUSE_BUTTON_LEFT and mode == Mode.WORLD and _corridor_view != null:
+		var picked := card_at(event.position)
+		if picked != 0:
+			select_sub_area(picked)
 	# Every press, wheel or not, stops here — nothing falls through to the world.
 	if is_inside_tree():
 		accept_event()
@@ -561,7 +845,9 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var card_alpha := card_layer_alpha()
 	var layout := _card_layout()
-	if card_alpha > 0.0:
+	if card_alpha > 0.0 and _corridor_view != null:
+		_draw_corridor_overlay(font, card_alpha)
+	elif card_alpha > 0.0:
 		_draw_card_grid(font, card_alpha, layout)
 	# Backed like the HUD's clusters: over the live world the panel keeps it readable.
 	var header_size := TextScale.size(TextScale.SMALL)
@@ -577,6 +863,55 @@ func _draw() -> void:
 	if card_alpha > 0.0 and _hovered_card_id != 0:
 		_draw_tooltip(font, _hovered_card_id)
 	_draw_hover_tooltip(font)
+
+# The 12 outlines over the relief, each labelled with its name once it is big enough to read.
+# Open sub-areas glow gold; locked ones stay a quiet pale line (the terrain under them is desaturated).
+func _draw_corridor_overlay(font: Font, alpha: float) -> void:
+	var font_size := TextScale.size(TextScale.SMALL)
+	var ids: Array = _sub_areas.keys()
+	ids.sort()
+	var placed: Array[Rect2] = []
+	# Open and hovered sub-areas claim their label first, so a crowded stretch never hides them.
+	var order: Array = ids.filter(func(i: int) -> bool: return is_sub_area_unlocked(i) or i == _hovered_sub_area_id)
+	order.append_array(ids.filter(func(i: int) -> bool: return not order.has(i)))
+	for id: int in order:
+		var outline := _corridor_view.outline_on_screen(id)
+		if outline.size() < 3:
+			continue
+		var open := is_sub_area_unlocked(id)
+		var colour := COLOR_OUTLINE_OPEN if open else COLOR_OUTLINE_LOCKED
+		var width := OUTLINE_WIDTH_OPEN if open else OUTLINE_WIDTH
+		if id == _hovered_sub_area_id:
+			colour = COLOR_OUTLINE_HOVER
+			width = OUTLINE_WIDTH_OPEN
+		draw_polyline(outline, _faded(colour, alpha), width, true)
+		var box := Rect2(outline[0], Vector2.ZERO)
+		for p: Vector2 in outline:
+			box = box.expand(p)
+		if maxf(box.size.x, box.size.y) < LABEL_MIN_OUTLINE_PX and not open:
+			continue
+		_draw_outline_label(font, font_size, id, open, alpha, placed)
+
+func _draw_outline_label(font: Font, font_size: int, id: int, open: bool, alpha: float,
+		placed: Array[Rect2]) -> void:
+	var label := String(_sub_areas[id].get("name", str(id)))
+	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+	var anchor := _corridor_view.cell_to_screen(_corridor.centre_of(id))
+	if anchor == Vector2.INF:
+		return
+	var pad := Vector2(5.0, 2.0)
+	var rect := Rect2(anchor - Vector2(text_size.x * 0.5, 0.0) - pad,
+			text_size + pad * 2.0)
+	for other: Rect2 in placed:
+		if other.intersects(rect):
+			return
+	placed.append(rect)
+	draw_rect(rect, _faded(COLOR_LABEL_SCRIM, alpha))
+	draw_string(font, rect.position + pad + Vector2(0.0, font.get_ascent(font_size)), label,
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
+			_faded(COLOR_TEXT if open else COLOR_TEXT_DIM, alpha))
+	if not open:
+		_draw_lock_glyph(rect.position + Vector2(-20.0, -2.0), alpha)
 
 func _draw_hover_tooltip(font: Font) -> void:
 	if hover_label.is_empty():
@@ -594,6 +929,15 @@ func _draw_hover_tooltip(font: Font) -> void:
 ## and keeps the px/tile readout and the Esc hint (ATT-176).
 func _header_text() -> String:
 	var area_name := String(_sub_areas.get(focused_sub_area_id, {}).get("name", str(focused_sub_area_id)))
+	if _profile.touch:
+		if mode == Mode.WORLD and _corridor_view != null:
+			return "Yellowstone to Yukon — tap an open sub-area to fly in, or pinch to zoom"
+		if mode == Mode.WORLD:
+			return "%s — pinch to zoom in, then pick a road to cross (%.1f px/tile)" \
+					% [area_name, tile_px()]
+		return "%s — tap a road to pick it (%.1f px/tile) · pinch to zoom" % [area_name, tile_px()]
+	if mode == Mode.WORLD and _corridor_view != null:
+		return "Yellowstone to Yukon — click an open sub-area to fly in, or scroll to zoom · Esc to exit"
 	if mode == Mode.WORLD:
 		return "%s — zoom in to pick a road to cross (%.1f px/tile) · Esc to exit" \
 				% [area_name, tile_px()]
@@ -605,14 +949,17 @@ func _header_text() -> String:
 ## Returns { rect: Rect2, text_width: float, panels_bottom: float } (the lowest edge of the HUD panels, 0 when none). Without HUD panels it spans the
 ## control between the HUD margins.
 func _header_zone(font: Font, header: String, width: float) -> Dictionary:
-	var left := Hud.STACK_MARGIN
-	var right := width - Hud.STACK_MARGIN
+	var left := Hud.STACK_MARGIN + _profile.insets.left
+	var right := width - Hud.STACK_MARGIN - _profile.insets.right
+	var top := Hud.STACK_MARGIN + _profile.insets.top
 	var panels_bottom := 0.0
 	if _reserved_zones.is_valid():
 		var zones: Array = _reserved_zones.call()
 		for zone: Rect2 in zones:
 			panels_bottom = maxf(panels_bottom, zone.end.y)
-			if zone.get_center().x < width * 0.5:
+			if zone.size.x > width * FULL_WIDTH_ZONE_FRACTION:
+				top = maxf(top, zone.end.y + HEADER_ZONE_GAP)   # the phone's top bar: sit below it
+			elif zone.get_center().x < width * 0.5:
 				left = maxf(left, zone.end.x + HEADER_ZONE_GAP)
 			else:
 				right = minf(right, zone.position.x - HEADER_ZONE_GAP)
@@ -622,7 +969,7 @@ func _header_zone(font: Font, header: String, width: float) -> Dictionary:
 	var text_width := right - left - pad * 2.0
 	var header_h := font.get_multiline_string_size(header, HORIZONTAL_ALIGNMENT_CENTER,
 			text_width, TextScale.size(TextScale.SMALL)).y
-	return { "rect": Rect2(left, Hud.STACK_MARGIN, right - left, header_h + pad * 2.0),
+	return { "rect": Rect2(left, top, right - left, header_h + pad * 2.0),
 			"text_width": text_width, "panels_bottom": panels_bottom }
 
 # Header zone, and the card grid it pushes down: card size scales with TextScale,
@@ -644,7 +991,7 @@ func _card_layout() -> Dictionary:
 	var card := CARD_SIZE * TextScale.factor()
 	var col_w := maxf((width - GRID_ORIGIN.x * 2.0 - CARD_GAP * (GRID_COLS - 1)) / GRID_COLS, 1.0)
 	card.x = minf(card.x, col_w)
-	var row_h := (height - top - GRID_BOTTOM_MARGIN - CARD_GAP * (rows - 1)) / rows
+	var row_h := (height - top - _grid_bottom_margin() - CARD_GAP * (rows - 1)) / rows
 	card.y = minf(card.y, maxf(row_h, 1.0))
 	# Every name must fit inside its card: never shorter than the tallest wrapped name plus the insets.
 	card.y = maxf(card.y, _tallest_name_height(font, card.x - CARD_TEXT_INSET * 2.0) + CARD_TEXT_INSET * 2.0)
@@ -712,6 +1059,8 @@ func _draw_tooltip(font: Font, sub_area_id: int) -> void:
 			text_width, font_size)
 	var panel := Vector2(text_width, text_size.y) + Vector2.ONE * TOOLTIP_PAD * 2.0
 	var pos := _hover_position + TOOLTIP_CURSOR_OFFSET
+	if _touch_inspect:
+		pos = touch_tooltip_position(_hover_position, panel)
 	var bounds := size if size != Vector2.ZERO else Vector2(1280.0, FALLBACK_HEIGHT)
 	pos = pos.clamp(Vector2.ZERO, (bounds - panel).max(Vector2.ZERO))
 	draw_rect(Rect2(pos, panel), COLOR_TOOLTIP_BG)

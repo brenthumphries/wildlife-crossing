@@ -5,10 +5,10 @@
   "repo": "brenthumphries/wildlife-crossing",
   "calendar": {
     "days": 9,
-    "decision_day": 7,
+    "decision_day": 2,
     "freeze_day": 8,
     "cut_day": 9,
-    "note": "Day 1 is the date passed to tools/sprint.py init. From the freeze day only release-phase items run; unfinished build items are cut."
+    "note": "Day 1 is the date passed to tools/sprint.py init. From the freeze day only release-phase items run; unfinished build items are cut. On 2026-12-09 the decision moved from day 7 to day 3, because the evidence it needs was in early. Later on 2026-12-09 the product owner brought the release forward: Q14 and the release items (V23, D12, B10) run from day 2, as fast as usage allows. C63, if Q14 approves it, still runs before V23 because it comes first in plan order."
   },
   "max_attempts": 4,
   "items": [
@@ -481,21 +481,71 @@
       ]
     },
     {
+      "id": "C64",
+      "title": "Phone play fixes: opening camera framing, panning in build mode, touch wording in hints",
+      "track": "mobile",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "C46",
+        "V21"
+      ],
+      "needs": [
+        "godot",
+        "android"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C64.md",
+      "acceptance": [
+        "On 20:9 and iPad-shaped screens the opening camera frames the play area, with a screenshot of each",
+        "Build mode can pan by drag and zoom by pinch without placing anything by accident; tests cover it",
+        "On touch devices no hint or tutorial line says click, press a key or right-click; desktop wording unchanged"
+      ]
+    },
+    {
+      "id": "C65",
+      "title": "3D polish before the default: season look after a load, and the four legibility gaps V22 found",
+      "track": "3d",
+      "tier": 2,
+      "model": "sonnet",
+      "size": "M",
+      "phase": "build",
+      "depends_on": [
+        "V22",
+        "C61"
+      ],
+      "needs": [
+        "godot",
+        "android"
+      ],
+      "prompt": "docs/plan/sprint/prompts/C65.md",
+      "acceptance": [
+        "P01: after F9 or Continue, the 3D view shows the loaded season; a test reproduces the V22 probe (save in winter, load from spring) and passes",
+        "Chosen build tiles, the segment hover highlight and the connectivity heat read at a glance in 3D, with before and after shots",
+        "A built overpass reads as one continuous crossing in 3D",
+        "The build hover marker is confirmed with a real pointer, or fixed"
+      ]
+    },
+    {
       "id": "Q14",
-      "title": "Day-7 cut decision: what ships in v0.3.0 and whether 3D becomes the default",
+      "title": "Cut decision: what ships in v0.3.0 and whether 3D becomes the default",
       "track": "release",
       "tier": 1,
       "model": "sonnet",
       "size": "S",
       "phase": "decision",
-      "depends_on": [],
+      "depends_on": [
+        "V21",
+        "V22"
+      ],
       "needs": [],
       "prompt": "docs/plan/sprint/prompts/Q14.md",
       "acceptance": [
         "docs/plan/sprint/cut.md lists every item as shipped, partial or cut, with reasons",
         "Decision 3d_default recorded with tools/sprint.py decide"
       ],
-      "not_before_day": 7
+      "not_before_day": 2
     },
     {
       "id": "C63",
@@ -507,7 +557,8 @@
       "phase": "build",
       "depends_on": [
         "Q14",
-        "V22"
+        "V22",
+        "C65"
       ],
       "needs": [
         "godot"
@@ -543,7 +594,7 @@
         "Six exports build; desktop smoke boots pass; mobile builds boot",
         "Results in docs/plan/sprint/regression.md"
       ],
-      "not_before_day": 8
+      "not_before_day": 2
     },
     {
       "id": "D12",
@@ -563,7 +614,7 @@
         "Docs ADR 0023 lists are amended; root CLAUDE.md's 2D lines flagged for the product owner, not silently rewritten",
         "THIRD-PARTY-NOTICES.md complete for every new source and asset"
       ],
-      "not_before_day": 8
+      "not_before_day": 2
     },
     {
       "id": "B10",
@@ -583,7 +634,7 @@
         "One pull request release/v0.3.0 → main, not merged",
         "Its body is the review brief: what shipped, what was cut, what to walk, what to sign off"
       ],
-      "not_before_day": 8
+      "not_before_day": 2
     }
   ]
 }

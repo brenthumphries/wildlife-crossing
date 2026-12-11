@@ -3,11 +3,11 @@
 ## slow pulse on the three most fragmented segments. Visible only in segment
 ## mode; clears on confirm, cancel, or Escape. Reads *cached* patch-adjacency
 ## values — never recomputed per frame (crossing-location-selection PRD resolved
-## decisions; ADR 0004). Lives in world space under the world camera, so in
-## segment mode it lies over the live world the world-select controller reveals
-## (ADR 0021).
+## decisions; ADR 0004). It owns the scores, labels, pulse and active state;
+## WorldOverlays3D draws them as decals on the terrain, so in segment mode the
+## heat lies over the live world the world-select controller reveals (ADR 0021).
 class_name ConnectivityOverlay
-extends Node2D
+extends Node
 
 signal overlay_shown()
 
@@ -24,9 +24,6 @@ const BAND_MODERATE_FRAGMENTATION_BELOW := 0.67
 const LABEL_HIGH_FRAGMENTATION := "High fragmentation"
 const LABEL_MODERATE_FRAGMENTATION := "Moderate fragmentation"
 const LABEL_WELL_CONNECTED := "Well connected"
-## Above the world renderer's default 0, so the heatmap draws over the terrain
-## whatever order the two are added in.
-const OVERLAY_Z_INDEX := 1
 
 var active := false
 
@@ -39,16 +36,12 @@ var _worst_segments: Array = []                 # up to three ids, most fragment
 var _pulse_tiles: Dictionary = {}               # Vector2i -> true (tiles of worst segments)
 var _pulse_elapsed := 0.0
 
-func _init() -> void:
-	z_index = OVERLAY_Z_INDEX
-
 func _ready() -> void:
 	var bus := get_node_or_null("/root/EventBus")
 	if bus:
 		bus.crossing_completed.connect(_on_event_bus_crossing_completed)
 		bus.location_confirmed.connect(_on_event_bus_location_confirmed)
 		bus.selection_cancelled.connect(_on_event_bus_selection_cancelled)
-	hide()
 
 ## Provide the loaded world, its patch-adjacency graph, and the sub-area's
 ## segment records, then build the cached scores (rebuilt only on
@@ -78,7 +71,6 @@ func rebuild_cache() -> void:
 		return
 	_score_patches()
 	_score_segments()
-	queue_redraw()
 
 # Per-patch score = the tile mass of the patch's whole safe-link network as a
 # fraction of all habitat tiles: small isolated networks → 0 (orange), the
@@ -172,6 +164,16 @@ func tile_color(coord: Vector2i) -> Color:
 	c.a = OVERLAY_OPACITY
 	return c
 
+## True for a tile of one of the worst segments, which breathes while active.
+func is_pulse_tile(coord: Vector2i) -> bool:
+	return _pulse_tiles.has(coord)
+
+## The colour a pulsing tile draws now: the fragmented hue at the breathing alpha.
+func pulse_color() -> Color:
+	var c := COLOR_FRAGMENTED
+	c.a = pulse_alpha()
+	return c
+
 ## Current alpha for pulsing tiles: a slow sine swing around the base opacity.
 func pulse_alpha() -> float:
 	return OVERLAY_OPACITY + PULSE_ALPHA_SPAN \
@@ -182,13 +184,10 @@ func pulse_alpha() -> float:
 func activate() -> void:
 	active = true
 	_pulse_elapsed = 0.0
-	show()
-	queue_redraw()
 	overlay_shown.emit()
 
 func deactivate() -> void:
 	active = false
-	hide()
 
 func _on_world_select_controller_segment_mode_entered(_sub_area_id: int) -> void:
 	activate()
@@ -209,23 +208,8 @@ func _on_event_bus_location_confirmed(_segment_id: String, _sub_area_id: int) ->
 func _on_event_bus_selection_cancelled() -> void:
 	deactivate()
 
-# --- rendering (placeholder circles matching WorldRenderer's layout) ---------
+# --- pulse clock --------------------------------------------------------------
 
 func _process(delta: float) -> void:
 	if active and not _pulse_tiles.is_empty():
 		_pulse_elapsed = fmod(_pulse_elapsed + delta, PULSE_PERIOD_SECONDS)
-		queue_redraw()
-
-func _draw() -> void:
-	if not active or _world == null:
-		return
-	var pulse_a := pulse_alpha()
-	for coord: Vector2i in _world.all_coords():
-		var c := tile_color(coord)
-		if c.a <= 0.0 and not _pulse_tiles.has(coord):
-			continue
-		if _pulse_tiles.has(coord):
-			# Pulsing segment tiles: fragmented hue, breathing alpha.
-			c = COLOR_FRAGMENTED
-			c.a = pulse_a
-		draw_circle(WorldRenderer.px_at_coord(coord), WorldRenderer.TILE_PX * 0.45, c)

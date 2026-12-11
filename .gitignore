@@ -24,6 +24,11 @@ builds/
 # Godot binary itself lives at tools/godot/ and stays ignored — this pattern
 # only re-includes files directly in tools/, and none of them is the engine.
 !/tools/*.gd
+# Geography source manifest read by tools/geo_fetch.py (C48).
+!/tools/geo_sources.json
+!/tools/geo_overrides/
+!/tools/geo_overrides/*.json
+!/tools/geo_overrides/*.md
 # Same trick one level down: re-include the tests directory itself before its
 # contents, or `/tools/*` keeps them out and CI's `unittest discover` finds an
 # empty suite that passes vacuously.

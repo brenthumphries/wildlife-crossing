@@ -42,6 +42,18 @@ func _ready() -> void:
 	if bus:
 		bus.text_scale_changed.connect(_on_event_bus_text_scale_changed)
 
+## Keep the bar inside the safe area (C46); the buttons grow to the touch minimum with the rest.
+func set_layout(profile: PhoneLayout.Profile) -> void:
+	PhoneLayout.pin(_bar, Control.PRESET_BOTTOM_LEFT, BAR_MARGIN, profile.insets)
+	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+## The Add crossing and Info buttons, for tests.
+func add_crossing_button() -> Button:
+	return _add_crossing_button
+
+func info_button() -> Button:
+	return _info_button
+
 ## Re-size both buttons from TextScale's current step.
 func apply_text_scale() -> void:
 	_set_font_size(_add_crossing_button, TextScale.BODY)

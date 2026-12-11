@@ -1,0 +1,2 @@
+3d	paused	mean_ms=15.4	median_ms=14.6	p95_ms=25.4	worst_ms=42.5
+3d	1x	mean_ms=142.4	median_ms=136.4	p95_ms=282.3	worst_ms=976.4

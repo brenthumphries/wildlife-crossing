@@ -438,7 +438,7 @@ def page_shell(title: str, description: str, body: str, *, depth: int) -> str:
     <div class="site-footer__cols">
       <div>
         <h2>Wildlife Crossing</h2>
-        <p>A cozy ecosystem simulation built in Godot 4. Desktop, single-player, offline.</p>
+        <p>A cozy ecosystem simulation built in Godot 4. Desktop now, phones soon. Single-player, offline.</p>
       </div>
       <div>
         <h2>Pages</h2>

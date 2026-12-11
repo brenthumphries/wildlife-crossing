@@ -15,6 +15,9 @@ const DEFAULT_SLOT := "slot_1"
 const QUICKSAVE_SLOT := DEFAULT_SLOT
 ## The slot the season-change autosave writes (architecture §7).
 const AUTOSAVE_SLOT := "autosave"
+## The slot the app-lifecycle save writes (pause, focus-out, close request). Its
+## own file, so it never overwrites the quick save or the season autosave.
+const LIFECYCLE_SLOT := "lifecycle"
 ## Suffix of the in-progress write. Deliberately not ".tmp": the launcher and
 ## some backup tools sweep ".tmp", and a swept temp file mid-save would leave
 ## `save()` renaming something that no longer exists.
@@ -32,6 +35,17 @@ static func slot_path(slot: String = DEFAULT_SLOT) -> String:
 ## Path of the autosave slot.
 static func autosave_path() -> String:
 	return slot_path(AUTOSAVE_SLOT)
+
+## Path of the lifecycle slot.
+static func lifecycle_path() -> String:
+	return slot_path(LIFECYCLE_SLOT)
+
+## Whether a node notification means the OS is putting the game away (mobile
+## pause, losing focus, or a window close request) and the game should save now.
+static func is_lifecycle_notification(what: int) -> bool:
+	return what == Node.NOTIFICATION_APPLICATION_PAUSED \
+		or what == Node.NOTIFICATION_APPLICATION_FOCUS_OUT \
+		or what == Node.NOTIFICATION_WM_CLOSE_REQUEST
 
 ## Set by the title screen's Continue and consumed (and cleared) by `Main` on its
 ## first frame: a static so it survives the scene change without a new autoload.
@@ -61,9 +75,10 @@ static func newest_save_path(paths: Array[String]) -> String:
 			best_at = at
 	return best
 
-## The save Continue loads from the real slots: the newer of quick save and autosave.
+## The save Continue loads from the real slots: the newest of quick save,
+## autosave and lifecycle save. A tie goes to the manual slots (listed first).
 static func continue_path() -> String:
-	return newest_save_path([slot_path(QUICKSAVE_SLOT), autosave_path()])
+	return newest_save_path([slot_path(QUICKSAVE_SLOT), autosave_path(), lifecycle_path()])
 
 static func has_save(path: String = slot_path()) -> bool:
 	return FileAccess.file_exists(path)

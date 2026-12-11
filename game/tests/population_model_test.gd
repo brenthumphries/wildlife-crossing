@@ -3,6 +3,8 @@
 ## trajectory on the Bow Valley map matches the ADR's worked example.
 extends GutTest
 
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
+
 var _world: WorldData
 var _graph: ConnectivityGraph
 var _habitat: HabitatManager
@@ -24,7 +26,7 @@ func before_each() -> void:
 	for s in _load_json("res://data/species_stats.json")["species"]:
 		sreg[s["id"]] = s
 	_world = WorldData.new()
-	_world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_7.json"), treg)
+	_world.load_from_dict(WorldData.parse_file(MECHANICS_WORLD + "sub_area_7.json"), treg)
 	_graph = ConnectivityGraph.new()
 	_graph.build(_world, bg)
 	_habitat = HabitatManager.new()

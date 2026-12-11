@@ -13,6 +13,11 @@ const TICKS_PER_DAY := 100                 # sim ticks per in-game day (0.1 s/ti
 # --- zoom / feedback ---
 const SEGMENT_ZOOM_ACTIVATE_PX := 16       # tile flat-to-flat px to enter segment mode
 const SEGMENT_ZOOM_DEACTIVATE_PX := 12     # hysteresis: px to leave segment mode
+# The 3D view measures the same thing at the camera's focus (ADR 0023), but the far
+# edge of a tilted view reads smaller. Re-tuned in C56 so that at the default tilt
+# the farthest tile in view reads at the 2D values (16 and 12) when these trip.
+const SEGMENT_ZOOM_3D_ACTIVATE_PX := 20    # tile flat-to-flat px at the focus to enter segment mode in 3D
+const SEGMENT_ZOOM_3D_DEACTIVATE_PX := 15  # hysteresis: px at the focus to leave segment mode in 3D
 const CROSSING_FEEDBACK_COALESCE_SECONDS := 2.0  # "+N" coalescing window
 
 # --- progression ---
@@ -66,3 +71,31 @@ const RECOVERY_APPROACH_FRAC := 0.2        # fraction of the gap to capacity clo
 const RECOVERY_MIN_STEP := 1               # minimum monthly recovery
 const DECLINE_STEP := 2                     # gentle monthly count loss in a sub-viable patch
 const RE_ESTABLISH_SEED := 2               # immigration seed on local re-establishment
+
+# --- 3D view: hex geometry (ADR 0023 decision 5) ---
+# Shared by the placeholder prisms and every later tile and crossing asset.
+# Pointy-top, origin at the hex centre on its top surface.
+const HEX_FLAT_TO_FLAT := 2.0              # world units between opposite flat sides (about 1 km)
+const HEX_SKIRT := 1.0                     # world units of side wall below the top surface
+const HEX_ELEVATION_STEP := 0.25           # world units per unit of a world file's `elevation`
+
+# --- 3D view: orbit camera limits (ADR 0023 "Camera") ---
+# Pitch is the boom's angle above the ground plane. The top edge of the view
+# looks CAMERA_FOV_DEG / 2 above the boom, so CAMERA_PITCH_MIN_DEG must stay
+# above half the field of view or the horizon comes into view (a test pins it).
+const CAMERA_FOV_DEG := 40.0               # vertical field of view
+const CAMERA_PITCH_MIN_DEG := 35.0         # shallowest tilt: the top edge still looks 15 deg below the horizon
+const CAMERA_PITCH_MAX_DEG := 82.0         # steepest tilt: almost straight down, short of the look-at pole
+const CAMERA_PITCH_DEFAULT_DEG := 55.0     # opening tilt
+const CAMERA_DISTANCE_MIN := 8.0           # closest boom length: a tile fills about a fifth of the view height
+const CAMERA_DISTANCE_MAX := 260.0         # farthest boom length: a whole 80-hex sub-area fits across
+const CAMERA_ZOOM_STEP := 1.15             # boom length factor per wheel notch
+const CAMERA_PAN_GESTURE_ZOOM_PER_UNIT := 0.25  # zoom notches per unit of trackpad two-finger scroll
+const CAMERA_DRAG_THRESHOLD_PX := 6.0      # a left press moves this far before it becomes a pan
+const CAMERA_DRAG_ROTATE_DEG_PER_PX := 0.3 # right-drag: yaw per pixel of horizontal travel
+const CAMERA_DRAG_TILT_DEG_PER_PX := 0.25  # middle-drag or two-finger vertical drag: pitch per pixel
+const CAMERA_KEY_ROTATE_DEG_PER_SECOND := 90.0  # Q / E
+const CAMERA_KEY_PAN_VIEWS_PER_SECOND := 0.6    # arrows and edge scroll: fraction of the visible ground height per second
+const CAMERA_EDGE_SCROLL_MARGIN_PX := 10.0 # pointer this close to a window edge pans
+const CAMERA_TERRAIN_CLEARANCE := 0.75     # the camera stays this far above the terrain under it
+const CAMERA_PIVOT_MARGIN := 2.0           # the pivot may sit this far outside the sub-area's outer tile centres

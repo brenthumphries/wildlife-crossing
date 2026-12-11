@@ -1,7 +1,7 @@
 ---
 title: "0023 — A 3D Presentation Layer with a Player-Controlled Camera"
 date: 2026-11-11
-status: proposed
+status: accepted
 ---
 
 ## Context
@@ -102,6 +102,11 @@ and what turns a mouse position into a tile changes.
   a tile reads on screen, taken at the camera's focus point, so the PRD's
   continuous zoom and hysteresis survive. Their values are re-tuned, since a
   perspective view has no single tile size.
+  *Values (C56, 2026-12-09):* 2D keeps 16 / 12 px. 3D uses **20 / 15 px at
+  the focus** (`SEGMENT_ZOOM_3D_*_PX`), chosen so that at the default 55° tilt
+  the farthest tile in view reads at the 2D values (15.8 and 11.9 px measured
+  at 1600×900) when the switch trips. Each view reports its own pair through
+  the seam (`WorldView.segment_zoom_activate_px` / `_deactivate_px`).
 - **Elevation is added as view data.** World files gain an optional
   per-cell `elevation`, defaulting to 0, with a `data_version` bump on the
   world files and no `save_version` change, because static data is never
@@ -287,3 +292,23 @@ would see that a 3D view over the same simulation does not already give.
 and waiting only on windowed walks. Replacing the view first would void those
 walks and leave the project without a release between v0.1.0 and the end of
 the migration.
+
+## Amendment, 2026-12-08: accepted for v0.3.0
+
+The product owner answered the open decisions on 2026-12-08 and this ADR is
+now `accepted`. The text above is unchanged; it records the reasoning and the
+proposals as they stood.
+
+- **Route.** The 3D route is chosen for v0.3.0.
+- **Decisions 1 to 5.** The proposed defaults are accepted as written:
+  billboarded animals (1), Blender driven through the connector (2), the
+  `gl_compatibility` renderer (3) and the hex geometry (5).
+- **Decision 4 (the spike) is replaced.** The windowed spike walk is dropped.
+  In its place the work is judged by automated screenshots taken during the
+  sprint, and by the product owner's review of the final pull request into
+  `main`. The Blender path is therefore first tested at the pilot (C57), as
+  the text under decision 4 already allowed.
+- **Scale.** About 1 km per hex stands, and also governs the real-geography
+  maps in [ADR 0025](0025-real-geography-maps-and-data.md).
+
+Related: [ADR 0024](0024-mobile-platforms-via-godot-export.md).

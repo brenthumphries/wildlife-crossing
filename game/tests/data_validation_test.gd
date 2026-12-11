@@ -215,6 +215,19 @@ func test_all_sub_area_world_maps_resolve() -> void:
 			if cell["tile"] == "road":
 				has_road = true
 		assert_true(has_road, ctx + " has at least one road (future segment site)")
+		# C49: real-data maps carry per-cell elevation in whole steps (ADR 0023)
+		# and are about playable_tile_count hexes (sub_areas.json) in size.
+		assert_eq(int(m.get("data_version", 0)), 2, ctx + " is data_version 2 (elevation)")
+		assert_true(m.has("elevation_step_m") and m.has("elevation_base_m"),
+			ctx + " records its elevation step and base")
+		var max_step := 0
+		for cell in m["cells"]:
+			assert_true(cell.has("elevation"), ctx + " cell has elevation")
+			var e := int(cell.get("elevation", -1))
+			assert_between(e, 0, 80, ctx + " elevation is a plausible step count")
+			max_step = maxi(max_step, e)
+		assert_gt(max_step, 0, ctx + " has relief (not a flat map)")
+		assert_between(m["cells"].size(), 3600, 4400, ctx + " is about 4000 hexes")
 		# Loads via the production path into a non-empty grid (B4 acceptance).
 		var wd := WorldData.new()
 		wd.load_from_dict(WorldData.parse_file(path), registry)
@@ -239,6 +252,15 @@ func test_world_map_fixture_resolves() -> void:
 # --- segments --------------------------------------------------------------
 
 func test_segments_schema_and_geometry() -> void:
+	# C51: the playable sub-area's segments are derived from its real map by
+	# tools/geo_build.py, so their geometry is checked against that map. Locked
+	# sub-areas still carry hand-authored segments from before the real maps
+	# (C49); they are schema-checked here and re-derived when each area unlocks.
+	var playable := {}
+	for sa in _records("sub_areas.json", "sub_areas"):
+		if bool(sa.get("starts_unlocked", false)):
+			playable[int(sa["id"])] = true
+	assert_gt(playable.size(), 0, "at least one sub-area starts unlocked")
 	var registry := {}
 	for t in _records("tiles.json", "tiles"):
 		registry[t["id"]] = t
@@ -257,6 +279,8 @@ func test_segments_schema_and_geometry() -> void:
 		assert_true(["road", "river"].has(seg["hazard_type"]), ctx + " hazard_type is valid")
 		var tiles: Array = seg["tiles"]
 		assert_gt(tiles.size(), 0, ctx + " has at least one tile")
+		if not playable.has(sa):
+			continue
 		if not worlds.has(sa):
 			var wd := WorldData.new()
 			wd.load_from_dict(WorldData.parse_file(WORLD + "sub_area_%d.json" % sa), registry)

@@ -3,6 +3,8 @@
 ## patches, population records and crossings stay as they are all year.
 extends GutTest
 
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
+
 const RIVER_MORTALITY := 0.5
 ## Sub-area 1's Snake River segment and ADR 0016's single-tile valid core on it.
 const RIVER_AREA := 1
@@ -115,18 +117,18 @@ func test_mortality_reads_the_effective_hazard() -> void:
 
 func test_rendered_seasonal_colours_are_distinct() -> void:
 	var wd := _river_world()
-	var base_river: Color = WorldRenderer.tile_color(wd, Vector2i(2, 1))
-	var base_bank: Color = WorldRenderer.tile_color(wd, Vector2i(1, 1))
+	var base_river: Color = TilePalette.tile_color(wd, Vector2i(2, 1))
+	var base_bank: Color = TilePalette.tile_color(wd, Vector2i(1, 1))
 	wd.apply_season(SeasonManager.WINTER)
-	var frozen: Color = WorldRenderer.tile_color(wd, Vector2i(2, 1))
+	var frozen: Color = TilePalette.tile_color(wd, Vector2i(2, 1))
 	wd.apply_season(SeasonManager.SPRING)
-	var flooded: Color = WorldRenderer.tile_color(wd, Vector2i(1, 1))
-	assert_eq(base_river, WorldRenderer.COLOR_HAZARD, "an open river draws as the hazard red")
+	var flooded: Color = TilePalette.tile_color(wd, Vector2i(1, 1))
+	assert_eq(base_river, TilePalette.COLOR_HAZARD, "an open river draws as the hazard red")
 	assert_ne(frozen, base_river, "a frozen river reads apart from the open river")
 	assert_ne(flooded, base_river, "a flooded bank reads apart from the river")
 	assert_ne(flooded, base_bank, "a flooded bank reads apart from the dry bank")
 	assert_ne(frozen, flooded, "ice and floodwater read apart")
-	assert_ne(frozen, WorldRenderer.COLOR_ALPINE, "ice reads apart from alpine terrain")
+	assert_ne(frozen, TilePalette.COLOR_ALPINE, "ice reads apart from alpine terrain")
 
 # --- the simulation --------------------------------------------------------
 
@@ -144,7 +146,7 @@ func _registries() -> Dictionary:
 	for c: Dictionary in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var seg: Dictionary = {}
-	for s: Dictionary in _load_json("res://data/segments.json")["segments"]:
+	for s: Dictionary in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		seg[s["id"]] = s
 	return { "tiles": treg, "species": sreg, "infrastructure": ireg, "segments": seg,
 		"biome_groups": _load_json("res://data/biome_groups.json") }
@@ -152,7 +154,7 @@ func _registries() -> Dictionary:
 func _river_sim() -> Simulation:
 	var sim := Simulation.new()
 	autofree(sim)
-	sim.load_world(RIVER_AREA, _registries(), 42)
+	sim.load_world(RIVER_AREA, _registries(), 42, MECHANICS_WORLD)
 	return sim
 
 ## A Simulation on the river sub-area, restored to day 0 of `season`.
@@ -161,7 +163,7 @@ func _sim_in(season: String) -> Simulation:
 	state["clock"] = { "year": 1, "season": season, "day_of_season": 0 }
 	var sim := Simulation.new()
 	autofree(sim)
-	sim.restore_state(state, _registries(), 42)
+	sim.restore_state(state, _registries(), 42, MECHANICS_WORLD)
 	return sim
 
 func _population_snapshot(sim: Simulation) -> Dictionary:

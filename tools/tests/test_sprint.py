@@ -1,4 +1,5 @@
 """Tests for tools/sprint.py: item choice, the ledger fold, limits and landing."""
+import datetime as dt
 import json
 import os
 import pathlib
@@ -71,6 +72,29 @@ class ChooseNext(unittest.TestCase):
         self.assertEqual(item["id"], "B")
         self.assertEqual(implied[0]["event"], "blocked")
 
+    def test_limited_sessions_do_not_use_up_attempts(self):
+        # The 2026-12-09 failure: four 3-second refusals in a row blocked C45.
+        p = plan({"id": "A"}, {"id": "B"}, max_attempts=2)
+        events = []
+        for _ in range(4):
+            events += [ev("start", "A"), ev("limited", "A", until="x")]
+        item, implied = sprint.choose_next(p, events, 1)
+        self.assertEqual(item["id"], "A")
+        self.assertTrue(item["resume"])
+        self.assertEqual(implied, [])
+
+    def test_reopen_gives_a_fresh_budget_and_resumes(self):
+        p = plan({"id": "A"}, {"id": "B", "depends_on": ["A"]}, max_attempts=2)
+        events = [ev("start", "A"), ev("start", "A")]
+        _, implied = sprint.choose_next(p, events, 1)
+        events += implied  # A blocked by the cap, B blocked by A
+        self.assertEqual([e["id"] for e in implied], ["A", "B"])
+        events += [ev("reopen", "A"), ev("reopen", "B")]
+        item, implied = sprint.choose_next(p, events, 1)
+        self.assertEqual(item["id"], "A")
+        self.assertTrue(item["resume"])  # its pushed work is picked up
+        self.assertEqual(implied, [])
+
     def test_not_before_day(self):
         p = plan({"id": "A", "not_before_day": 3})
         self.assertIsNone(sprint.choose_next(p, [], 2)[0])
@@ -90,7 +114,7 @@ class Ledger(unittest.TestCase):
         sprint.append(ev("start", "A"))
         sprint.append(ev("done", "A", pr=12))
         s = sprint.item_states(sprint.read_ledger())
-        self.assertEqual(s["A"], {"status": "done", "attempts": 1, "reason": None, "pr": 12})
+        self.assertEqual(s["A"], {"status": "done", "attempts": 1, "reason": None, "pr": 12, "started": True})
 
     def test_status_markdown_lists_every_item(self):
         p = plan({"id": "A"}, {"id": "B"})
@@ -104,7 +128,23 @@ class Limits(unittest.TestCase):
     def test_parse_limit(self):
         self.assertIsNone(sprint.parse_limit("all good", 1000))
         self.assertEqual(sprint.parse_limit("Claude AI usage limit reached|1900000000", 1000), 1900000060)
-        self.assertEqual(sprint.parse_limit("You've hit your limit · resets 3pm", 1000), 1000 + sprint.DEFAULT_LIMIT_BACKOFF)
+        self.assertEqual(sprint.parse_limit("rate limited, try later", 1000), 1000 + sprint.DEFAULT_LIMIT_BACKOFF)
+
+    def test_parse_stated_reset_time(self):
+        from zoneinfo import ZoneInfo
+        chi = ZoneInfo("America/Chicago")
+        at = lambda *a: dt.datetime(*a, tzinfo=chi).timestamp()
+        msg = "You've hit your 5-hour limit · resets 8am (America/Chicago)"
+        # 07:31 -> 08:00 today, plus the margin
+        self.assertEqual(sprint.parse_limit(msg, at(2026, 12, 9, 7, 31)), at(2026, 12, 9, 8, 0) + sprint.RESET_MARGIN)
+        # 22:00 -> 08:00 tomorrow
+        self.assertEqual(sprint.parse_limit(msg, at(2026, 12, 9, 22, 0)), at(2026, 12, 10, 8, 0) + sprint.RESET_MARGIN)
+        self.assertEqual(sprint.parse_reset("resets 8:30pm (America/Chicago)", at(2026, 12, 9, 12, 0)), at(2026, 12, 9, 20, 30))
+        weekly = "You've hit your weekly limit · resets Dec 13, 9pm (America/Chicago)"
+        self.assertEqual(sprint.parse_limit(weekly, at(2026, 12, 9, 7, 0)), at(2026, 12, 13, 21, 0) + sprint.RESET_MARGIN)
+        # the raw JSON Claude Code writes
+        raw = '{"api_error":"usage_limit_reached","result":"You\'ve hit your 5-hour limit \u00b7 resets 8am (America/Chicago)"}'
+        self.assertEqual(sprint.parse_limit(raw, at(2026, 12, 9, 7, 31)), at(2026, 12, 9, 8, 0) + sprint.RESET_MARGIN)
 
 
 class Land(unittest.TestCase):

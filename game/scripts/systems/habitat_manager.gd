@@ -13,15 +13,41 @@ var _graph: ConnectivityGraph
 var _tiles: Dictionary          # tile_id -> record (with terrain_suitability)
 var _biome_order: Array         # canonical biome list (biome_groups.json "biomes") for tie-breaks
 var _costewarded: Dictionary = {}   # patch_index -> true (after partnership_formed)
+## Per-patch facts that depend only on the patch's tiles, cached for the graph
+## generation they were computed on (C51: goal selection asks for every patch's
+## biome and quality, and rescanning 4000 real-map tiles per ask dominated a tick).
+var _cache_generation: int = -1
+var _biome_cache: Dictionary = {}       # patch_index -> String
+var _terrain_cache: Dictionary = {}     # patch_index -> float
+var _edge_cache: Dictionary = {}        # patch_index -> float
+## Quality also reads safe links and co-stewardship, so it caches on the graph's
+## links_generation and is dropped whenever a patch becomes co-stewarded.
+var _quality_generation: int = -1
+var _quality_cache: Dictionary = {}     # patch_index -> float
 
 func setup(world: WorldData, graph: ConnectivityGraph, tile_registry: Dictionary, biome_order: Array) -> void:
 	_world = world
 	_graph = graph
 	_tiles = tile_registry
 	_biome_order = biome_order
+	_cache_generation = -1
+	_quality_generation = -1
+
+func _sync_cache() -> void:
+	if _cache_generation != _graph.generation:
+		_cache_generation = _graph.generation
+		_biome_cache.clear()
+		_terrain_cache.clear()
+		_edge_cache.clear()
 
 ## The patch's biome: most frequent tile biome, ties broken by biome order.
 func patch_biome(patch_index: int) -> String:
+	_sync_cache()
+	if not _biome_cache.has(patch_index):
+		_biome_cache[patch_index] = _patch_biome_uncached(patch_index)
+	return _biome_cache[patch_index]
+
+func _patch_biome_uncached(patch_index: int) -> String:
 	var counts: Dictionary = {}
 	for t in _graph.patches[patch_index]["tiles"]:
 		var b: Variant = _world.biome_at(t)
@@ -39,6 +65,12 @@ func patch_biome(patch_index: int) -> String:
 
 ## Mean suitability of the patch's tiles for its patch_biome, clamped [0, 40].
 func terrain_base(patch_index: int) -> float:
+	_sync_cache()
+	if not _terrain_cache.has(patch_index):
+		_terrain_cache[patch_index] = _terrain_base_uncached(patch_index)
+	return _terrain_cache[patch_index]
+
+func _terrain_base_uncached(patch_index: int) -> float:
 	var tiles: Array = _graph.patches[patch_index]["tiles"]
 	if tiles.is_empty():
 		return 0.0
@@ -73,6 +105,12 @@ func connectivity_bonus(patch_index: int) -> float:
 
 ## Linear in the fraction of the patch perimeter that is hazard/barrier, [0, 25].
 func edge_penalty(patch_index: int) -> float:
+	_sync_cache()
+	if not _edge_cache.has(patch_index):
+		_edge_cache[patch_index] = _edge_penalty_uncached(patch_index)
+	return _edge_cache[patch_index]
+
+func _edge_penalty_uncached(patch_index: int) -> float:
 	var perimeter: int = 0
 	var hostile: int = 0
 	for t in _graph.patches[patch_index]["tiles"]:
@@ -88,6 +126,14 @@ func edge_penalty(patch_index: int) -> float:
 
 ## The clamped 0–100 quality score for a patch.
 func quality(patch_index: int) -> float:
+	if _quality_generation != _graph.links_generation:
+		_quality_generation = _graph.links_generation
+		_quality_cache.clear()
+	if not _quality_cache.has(patch_index):
+		_quality_cache[patch_index] = _quality_uncached(patch_index)
+	return _quality_cache[patch_index]
+
+func _quality_uncached(patch_index: int) -> float:
 	var score: float = terrain_base(patch_index) + size_factor(patch_index) \
 		+ connectivity_bonus(patch_index) - edge_penalty(patch_index)
 	if _costewarded.has(patch_index):
@@ -107,3 +153,4 @@ func band(score: float) -> String:
 ## Mark a patch as co-stewarded (grants PARTNERSHIP_QUALITY_BONUS), on partnership_formed.
 func set_costewarded(patch_index: int) -> void:
 	_costewarded[patch_index] = true
+	_quality_cache.clear()

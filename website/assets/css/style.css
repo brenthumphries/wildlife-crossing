@@ -310,7 +310,8 @@ section { margin-block: 3.5rem; }
   padding: 0.6rem;
   box-shadow: var(--shadow-soft);
 }
-.hero__art svg { display: block; width: 100%; height: auto; border-radius: 3px; }
+.hero__art svg,
+.hero__art img { display: block; width: 100%; height: auto; border-radius: 3px; }
 
 .hero__caption {
   font-family: var(--font-ui);

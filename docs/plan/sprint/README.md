@@ -97,11 +97,13 @@ Order is priority. An item runs when its dependencies have landed.
 | 20 | C60 Eight species as billboard sprites | art | 3 | sonnet | L |
 | 21 | C61 Lighting and seasonal grade | art | 3 | sonnet | M |
 | 22 | V22 3D parity check | 3d | 2 | sonnet | M |
-| — | Q14 Day-7 cut decision (jumps the queue on day 7) | release | 1 | sonnet | S |
+| 23 | C64 Phone play fixes: camera framing, build-mode pan, touch hints (added 2026-12-09) | mobile | 2 | sonnet | M |
+| 24 | C65 3D polish: season look after a load, legibility gaps (added 2026-12-09; C63 waits for it) | 3d | 2 | sonnet | M |
+| — | Q14 Cut decision (day 2+, after V21 and V22; jumps the queue) | release | 1 | sonnet | S |
 | — | C63 3D default, 2D renderer removed (only if Q14 says yes) | 3d | 3 | opus | M |
-| — | V23 Release regression (day 8+) | release | 1 | sonnet | M |
-| — | D12 Release notes and doc amendments (day 8+) | release | 1 | sonnet | M |
-| — | B10 Release-candidate PR into main, then stop (day 8+) | release | 1 | sonnet | S |
+| — | V23 Release regression (day 2+, after Q14) | release | 1 | sonnet | M |
+| — | D12 Release notes and doc amendments (day 2+, after Q14) | release | 1 | sonnet | M |
+| — | B10 Release-candidate PR into main, then stop (day 2+, after Q14) | release | 1 | sonnet | S |
 
 The prompts are in [`prompts/`](prompts/). The per-session wrapper is
 [`driver.md`](driver.md).
@@ -125,11 +127,16 @@ everything:
 
 The calendar enforces it. Day 1 is the date given to `sprint.py init`:
 
-- **Day 7:** Q14 runs first. It writes `cut.md` and decides whether 3D
-  becomes the default. If it doesn't, v0.3.0 ships 2D by default with 3D
-  as an option, plus whatever art landed.
-- **Day 8:** the freeze. Unfinished build items are cut automatically, and only
-  V23, D12 and B10 run.
+- **Day 2** (moved from day 7 to day 3, then to day 2, on 2026-12-09)**:**
+  once V21 and V22 are done, Q14 runs first. It writes `cut.md` and decides
+  whether 3D becomes the default. If it does, C63 runs next. If it doesn't,
+  v0.3.0 ships 2D by default with 3D as an option, plus whatever art landed.
+- **Release brought forward** (2026-12-09)**:** V23, D12 and B10 no longer wait
+  for day 8. They run as soon as Q14 (and C63, which comes first in plan
+  order) are settled, as fast as usage allows. B10 opens the release-candidate
+  pull request and the run stops.
+- **Day 8:** the freeze still stands as a backstop. Any build item still
+  unfinished is cut automatically.
 - **Day 9:** the product owner reviews B10's pull request, merges, tags and
   publishes.
 

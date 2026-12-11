@@ -15,10 +15,15 @@ const TUTORIAL_SEGMENT := "s7_trans_canada_bow_a"
 const BUILD_CROSSING_TYPE := "overpass"
 ## The hint id (hints.json) that opening the map or build mode dismisses.
 const FIRST_STEP_HINT_ID := "first_step"
-## Opening camera framing: a tile on the tutorial highway, so the first view
-## shows the crossing site. Projected through `WorldRenderer.px_at_coord`.
+## A tile on the tutorial highway: a sample point for tests. The opening view frames the whole
+## play area instead (`_frame_play_area`), because the loaded sub-area is not centred on it.
 const CAMERA_FOCUS_COORD := Vector2i(13, 6)
-const CAMERA_ZOOM := 2.0
+## The largest a tile reads on screen in the opening view, flat-to-flat. 48 px is
+## the old 2D view's 24 px tile at the 2x camera zoom it always opened at.
+const CAMERA_TILE_PX := 48.0
+## The smallest the opening view makes a tile: where the play area does not fit, the view stays
+## readable and centred on it rather than shrinking it to a speck. 24 px is the old 2D view's 1x.
+const CAMERA_TILE_PX_MIN := 24.0
 const WORLD_SELECT_SCENE := preload("res://scenes/ui/WorldSelectMap.tscn")
 const CROSSING_CUE := preload("res://assets/audio/crossing_chime.wav")
 ## The milestone celebration reuses the crossing chime, a fifth higher (no new audio asset).
@@ -54,12 +59,17 @@ const CREDITS_LAYER := 3
 const TELEMETRY_LAYER := 4
 const SNOWPACK_LAYER := 5
 const INFO_LAYER := 6
+const PAUSE_LAYER := 7
 
 var sim: Simulation
-var _renderer: WorldRenderer
-## The player's world camera. The world-select controller drives it at segment
-## zoom and hands it back unchanged on the way out (ADR 0021).
-var _camera: Camera2D
+## The world renderer: hex prisms, models, agents and overlays (ADR 0023).
+var _renderer_3d: WorldRenderer3D
+## The orbit camera. Only `_view` frames it; Main gates its input.
+var _rig: CameraRig3D
+## The one seam to the world view (ADR 0023): tile positions, picking and
+## framing all go through it. The world-select controller frames it at segment
+## zoom and hands the player's framing back unchanged on the way out (ADR 0021).
+var _view: WorldView
 var _world_select: WorldSelectController
 var _overlay: ConnectivityOverlay
 var _confirm_panel: ConfirmPanel
@@ -80,8 +90,21 @@ var _credits: CreditsScreen
 var _telemetry: TelemetryMinigame
 var _snowpack: SnowpackMinigame
 var _info_panel: InformationPanel
+var _pause_menu: PauseMenu
+## The speed the pause menu found, so Resume puts it back.
+var _speed_before_menu := TimeController.SPEED_1X
+## What the device needs from the layout (C46): compact, touch and safe-area insets.
+var _layout := PhoneLayout.Profile.new()
+## The framing `_frame_play_area` last set. While the camera still matches it the player has not
+## moved it, so a window change may frame again.
+var _auto_framing: Dictionary = {}
 var _toolbar: Toolbar
 var _hint_coach: HintCoach
+## The one input router (C45): touch, and the mouse's left button and motion,
+## become select / inspect / pan / zoom / rotate / tilt / cancel intents here,
+## and this node sends each to whichever screen owns input. Not an autoload:
+## only Main and, through Main, the world-select screen ever feed it.
+var _router: InputRouter
 
 func _ready() -> void:
 	_debug = get_node_or_null("/root/Debug")
@@ -92,20 +115,13 @@ func _ready() -> void:
 	add_child(sim)
 	sim.load_world(TUTORIAL_SUB_AREA, _registries(), randi())
 
-	_renderer = WorldRenderer.new()
-	_renderer.sim = sim
-	add_child(_renderer)
+	if PerfProbe.enabled():
+		add_child(PerfProbe.new())
 
 	_overlay = ConnectivityOverlay.new()
 	_overlay.setup(sim.world, sim.graph, _sub_area_segments(TUTORIAL_SUB_AREA))
-	add_child(_overlay)   # draws over the renderer; hidden until segment mode
-
-	_camera = Camera2D.new()
-	# Must go through the renderer's projection: the hex basis is sheared, so
-	# raw `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
-	_camera.position = WorldRenderer.px_at_coord(CAMERA_FOCUS_COORD)
-	_camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
-	add_child(_camera)
+	_build_3d_view()
+	_build_input_router()
 
 	_cue_player = AudioStreamPlayer.new()
 	_cue_player.stream = CROSSING_CUE
@@ -162,6 +178,19 @@ func _ready() -> void:
 	info_layer.add_child(_info_panel)
 	_info_panel.setup(sim.information, sim.economy, sim.active_sub_area_id)
 
+	# The pause menu is the on-screen twin of the F-keys and the text-size keys, above every other
+	# screen, and modal like them.
+	var pause_layer := CanvasLayer.new()
+	pause_layer.layer = PAUSE_LAYER
+	add_child(pause_layer)
+	_pause_menu = PauseMenu.new()
+	pause_layer.add_child(_pause_menu)
+	_pause_menu.action_pressed.connect(_on_pause_menu_action_pressed)
+	_pause_menu.closed.connect(_on_pause_menu_closed)
+	_hud.menu_pressed.connect(_open_pause_menu)
+	_hud.build_confirm_pressed.connect(_on_hud_build_confirm_pressed)
+	_hud.build_cancel_pressed.connect(_on_hud_build_cancel_pressed)
+
 	# Speed changes (from the HUD or a loaded save) all land here; the sim owns the speed.
 	_hud.time_speed_selected.connect(_on_hud_time_speed_selected)
 	sim.time.time_speed_changed.connect(_hud.set_time_speed)
@@ -182,11 +211,21 @@ func _ready() -> void:
 		bus.donation_received.connect(_on_donation_received)
 		bus.milestone_reached.connect(_on_milestone_reached)
 
+	_apply_layout()
+	get_window().size_changed.connect(_apply_layout)
+	# Framed through the view, after the layout knows the insets: the hex basis is sheared, so
+	# raw `coord * TILE_PX` frames the wrong place (fixed 2026-07-19).
+	_frame_play_area()
+
 	# "Tutorial loaded" is asserted verbatim by tools/smoke_boot.sh — keep it
 	# leading this line.
-	_log("Tutorial loaded. Press B to build the Bow Valley overpass. " \
-			+ "Press M for the world map. Press F1 for credits. " \
-			+ "F2 for Signal Chase, F3 for Snowpack Survey. I for information. F5 saves, F9 loads.")
+	if _layout.touch:
+		_log("Tutorial loaded. Tap Menu, then Tutorial crossing, to build the Bow Valley overpass. " \
+				+ "Tap Add crossing for the world map, Info for information. Menu saves and loads.")
+	else:
+		_log("Tutorial loaded. Press B to build the Bow Valley overpass. " \
+				+ "Press M for the world map. Press F1 for credits. " \
+				+ "F2 for Signal Chase, F3 for Snowpack Survey. I for information. F5 saves, F9 loads.")
 
 	# Continue from the title screen: the menu leaves the chosen slot here.
 	if not SaveManager.pending_load_path.is_empty():
@@ -195,6 +234,113 @@ func _ready() -> void:
 		_load_from(pending)
 	else:
 		_hint_coach.notify(HintCoach.EVENT_GAME_STARTED)
+
+## The world view: hex prisms and agents under an orbit camera kept over the
+## loaded sub-area (ADR 0023; the only view since C63). The UI's CanvasLayers draw over it unchanged.
+func _build_3d_view() -> void:
+	_renderer_3d = WorldRenderer3D.new()
+	_renderer_3d.name = "World3D"
+	_renderer_3d.sim = sim
+	add_child(_renderer_3d)
+	_rig = CameraRig3D.new()
+	_rig.name = "CameraRig3D"
+	add_child(_rig)
+	_view = WorldView3D.new(_rig, _renderer_3d.terrain)
+	(_view as WorldView3D).bound_to(sim.world.all_coords())
+	# The connectivity overlay keeps the signals, state and cached scores (they
+	# drive hints and the heat); WorldOverlays3D draws the heat on the terrain.
+	_renderer_3d.connectivity_overlay = _overlay
+	add_child(_overlay)
+
+## Create the input router and connect its intents.
+func _build_input_router() -> void:
+	_router = InputRouter.new()
+	_router.selected.connect(_on_input_router_selected)
+	_router.inspected.connect(_on_input_router_inspected)
+	_router.panned.connect(_on_input_router_panned)
+	_router.zoomed.connect(_on_input_router_zoomed)
+	_router.rotated.connect(_on_input_router_rotated)
+	_router.tilted.connect(_on_input_router_tilted)
+	_router.cancelled.connect(_on_input_router_cancelled)
+
+## The input router, for tests and for later items' on-screen controls.
+func input_router() -> InputRouter:
+	return _router
+
+## Feed `event` to the router now. The world-select screen calls this for the
+## touches it receives, since it stops them before `_unhandled_input`.
+func _route_touch(event: InputEvent) -> void:
+	_router.feed(event, Time.get_ticks_msec())
+
+## Where the player is pointing: the mouse, or after a finger the last
+## long-press (a finger leaves no hover behind it).
+func _pointer_position() -> Vector2:
+	if _router != null and _router.last_input_was_touch:
+		return _router.last_inspect_position
+	return get_viewport().get_mouse_position()
+
+## A tap or click. On the map a tap picks a road or pins a card (its clicks
+## reach it directly); in build mode it toggles the tile under it.
+func _on_input_router_selected(screen_position: Vector2, from_touch: bool) -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		if from_touch:
+			_world_select.tap_at(screen_position)
+		return
+	if _build_mode != null:
+		_try_toggle_build_tile(screen_position)
+
+## A long-press (the mouse's hover is read each frame in `_process`, as before).
+## On the map it shows the road's highlight and label or a card's summary; in
+## build mode `_pointer_position` now answers this point, so the tile preview
+## and running cost show for it.
+func _on_input_router_inspected(screen_position: Vector2, from_touch: bool) -> void:
+	if not from_touch or _modal_open():
+		return
+	if _selection_active():
+		_world_select.inspect_at(screen_position)
+
+func _on_input_router_panned(screen_delta: Vector2) -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		_world_select.end_touch_inspect()
+		return
+	_view.pan_by(screen_delta)
+
+func _on_input_router_zoomed(factor: float, screen_centre: Vector2) -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		_world_select.zoom_by_factor(factor)
+		return
+	_view.zoom_by(factor, screen_centre)
+
+func _on_input_router_rotated(radians: float) -> void:
+	if not _modal_open() and not _selection_active():
+		_view.rotate_by(radians)
+
+func _on_input_router_tilted(screen_dy: float) -> void:
+	if not _modal_open() and not _selection_active():
+		_view.tilt_by(screen_dy)
+
+## A two-finger tap backs out, as Escape does: the map first, then build mode.
+func _on_input_router_cancelled() -> void:
+	if _modal_open():
+		return
+	if _selection_active():
+		_world_select.exit_selection_mode()
+	elif _build_mode != null:
+		_cancel_build()
+
+## The world view in use.
+func world_view() -> WorldView:
+	return _view
+
+## Set a build-preview or hover `property` on the renderer.
+func _set_on_renderer(property: StringName, value: Variant) -> void:
+	_renderer_3d.set(property, value)
 
 func _registries() -> Dictionary:
 	var r := get_node_or_null("/root/SpeciesRegistry")
@@ -240,6 +386,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_snowpack.close()
 		get_viewport().set_input_as_handled()
 		return
+	if _pause_menu != null and _pause_menu.is_open:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_pause_menu.close()
+		get_viewport().set_input_as_handled()
+		return
 	# Time keys work under the Info panel and in build mode, but after the guards
 	# above: the minigames own Space and the digits while they are open.
 	if event is InputEventKey and event.pressed and not event.echo \
@@ -277,12 +428,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		if _build_mode != null:
 			_cancel_build()
-	elif event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT:
+	else:
+		# Touch and the left button go through the router; its `selected` intent
+		# toggles a build tile on release, and only if the press did not drag.
 		# Segment picking arrives via the world-select controller's
 		# `segment_clicked`, not here: that screen consumes its own clicks.
-		if _build_mode != null:
-			_try_toggle_build_tile()
+		_router.feed(event, Time.get_ticks_msec())
 
 # --- text size ---------------------------------------------------------------
 
@@ -290,7 +441,11 @@ func _unhandled_input(event: InputEvent) -> void:
 ## the HUD. Returns true if the key was a text-size shortcut (even at the end of
 ## the range, where the step does not move).
 func _apply_text_size_key(event: InputEventKey) -> bool:
-	var action := GameSettings.text_size_action(event.keycode, event.ctrl_pressed)
+	return _apply_text_size_action(GameSettings.text_size_action(event.keycode, event.ctrl_pressed))
+
+## Step the text size by `action`, save it and say so on the HUD. The keys and the pause menu's
+## buttons both come here. Returns false for NONE.
+func _apply_text_size_action(action: GameSettings.TextSizeAction) -> bool:
 	match action:
 		GameSettings.TextSizeAction.LARGER:
 			TextScale.step_up()
@@ -329,6 +484,18 @@ func _autosave() -> void:
 		_log("Autosaved.")
 	else:
 		_log("Autosave failed — " + error)
+
+## Save to the lifecycle slot when the OS pauses, unfocuses or closes the app.
+## Synchronous on purpose: the process may be suspended or killed right after.
+func _notification(what: int) -> void:
+	if SaveManager.is_lifecycle_notification(what) and sim != null:
+		_lifecycle_save()
+
+## Write the lifecycle slot; quiet on success, logged on failure.
+func _lifecycle_save() -> void:
+	var error := _save_to(SaveManager.lifecycle_path())
+	if not error.is_empty() and error != "no_game_state":
+		_log("Lifecycle save failed — " + error)
 
 ## Fold the simulation into GameState and write it to `path`. Returns SaveManager's
 ## error string ("" on success), or "no_game_state" when there is no GameState.
@@ -390,6 +557,9 @@ func _load_from(path: String) -> void:
 	# reads `sim.world` every frame and needs nothing; the overlay cached both at
 	# setup and has to be re-pointed.
 	_overlay.setup(sim.world, sim.graph, _sub_area_segments(sim.active_sub_area_id))
+	if _view is WorldView3D:
+		(_view as WorldView3D).bound_to(sim.world.all_coords())   # the 3D renderer rebuilds itself
+	_frame_play_area()
 	# `restore` announces nothing, so refresh the HUD's ledger labels by hand.
 	_hud.set_budget(sim.economy.budget)
 	_hud.set_last_donation(sim.economy.last_donation)
@@ -445,15 +615,14 @@ func _cheapest_crossing_tile_cost() -> int:
 	return maxi(cheapest, 0)
 
 ## Resolve a screen position to a segment of the loaded sub-area, or {}.
-## Picking is scoped to the rendered (loaded) sub-area. The viewport's canvas
-## transform carries the camera, so this is the point the player is looking at.
+## Picking is scoped to the rendered (loaded) sub-area, and resolved through the
+## world view, so it is the tile the player is looking at.
 func _pick_segment_at(screen_position: Vector2) -> Dictionary:
 	var segs: Array = _sub_area_segments(sim.active_sub_area_id)
 	if segs.is_empty():
 		return {}
-	var world_px: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_position
-	var id: String = SegmentPicker.segment_at_world_point(
-			segs, world_px, SEGMENT_PICK_RADIUS, sim.active_sub_area_id)
+	var id: String = SegmentPicker.segment_at_screen_point(
+			segs, _view, screen_position, SEGMENT_PICK_RADIUS, sim.active_sub_area_id)
 	if id.is_empty():
 		return {}
 	return _registries()["segments"].get(id, {})
@@ -463,7 +632,9 @@ func _is_dangerous_tile(coord: Vector2i) -> bool:
 	return sim.world.is_impassable(coord) or sim.world.is_hazardous(coord)
 
 func _on_hover_highlight_changed(tiles: Array) -> void:
-	_renderer.segment_hover_tiles.assign(tiles)
+	var hover: Array[Vector2i] = []
+	hover.assign(tiles)
+	_set_on_renderer(&"segment_hover_tiles", hover)
 
 ## The construction step: confirm hands over the exact (segment, sub_area).
 func _on_confirm_panel_confirmed(segment_id: String, sub_area_id: int) -> void:
@@ -497,16 +668,19 @@ func _enter_build_mode(segment_id: String, _sub_area_id: int) -> void:
 	_build_mode = BuildMode.new()
 	_build_mode.setup(sim.world, sim.infrastructure, seg, BUILD_CROSSING_TYPE,
 			int(infra_record.get("cost_per_tile", 0)))
-	_renderer.build_mode = _build_mode
-	_renderer.information = sim.information
-	_renderer.hotspot_area_id = sim.active_sub_area_id
+	_set_on_renderer(&"build_mode", _build_mode)
+	_set_on_renderer(&"information", sim.information)
+	_set_on_renderer(&"hotspot_area_id", sim.active_sub_area_id)
 	_update_build_status_label()
 	_hint_coach.dismiss_if_current(FIRST_STEP_HINT_ID)
 	_hint_coach.notify(HintCoach.EVENT_BUILD_MODE_OPENED)
-	_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
+	if _layout.touch:
+		_log("Build mode — tap tiles across the corridor, then Confirm or Cancel.")
+	else:
+		_log("Build mode — click tiles across the corridor. Enter to confirm, Escape to cancel.")
 
-func _try_toggle_build_tile() -> void:
-	var coord: Vector2i = _renderer.coord_at_px(_renderer.get_global_mouse_position())
+func _try_toggle_build_tile(screen_position: Vector2) -> void:
+	var coord: Vector2i = _view.screen_to_tile(screen_position)
 	_build_mode.toggle(coord)
 	_update_build_status_label()
 
@@ -539,8 +713,8 @@ func _cancel_build() -> void:
 
 func _exit_build_mode() -> void:
 	_build_mode = null
-	_renderer.build_mode = null
-	_renderer.information = null
+	_set_on_renderer(&"build_mode", null)
+	_set_on_renderer(&"information", null)
 	_hud.clear_build_status()
 
 ## Refresh the cost/status readout — called on every hover move and toggle
@@ -562,6 +736,112 @@ func _try_open_world_select() -> void:
 	if _build_mode == null:
 		_open_world_select()
 
+## Fit every screen to the device (C46) and again whenever the window changes size: the dp-based
+## canvas, the compact layout below the breakpoint, the safe-area insets, the 44 pt touch targets.
+## Centre the play area (the loaded sub-area) in the visible rect: the viewport less the
+## safe-area insets. Runs at load, after a sub-area change and, until the player has moved the
+## camera, when the window or insets change (a phone settles its size after the first frame).
+func _frame_play_area() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var insets := _layout.insets
+	var visible := Rect2(Vector2(insets.left, insets.top),
+			viewport_size - Vector2(insets.left + insets.right, insets.top + insets.bottom))
+	_view.frame_play_area(sim.world.all_coords(), visible, viewport_size,
+			CAMERA_TILE_PX_MIN, CAMERA_TILE_PX)
+	_auto_framing = _view.capture_framing()
+
+func _apply_layout() -> void:
+	_layout = PhoneLayout.apply(get_window())
+	_hud.set_layout(_layout)
+	_toolbar.set_layout(_layout)
+	_info_panel.set_layout(_layout)
+	_telemetry.set_layout(_layout)
+	_snowpack.set_layout(_layout)
+	_pause_menu.set_layout(_layout)
+	if _confirm_panel != null:
+		_confirm_panel.set_layout(_layout)
+	if _world_select != null:
+		_world_select.set_layout(_layout)
+	if _layout.touch:
+		PhoneLayout.enforce_touch_targets(self)
+	if _view != null and not _auto_framing.is_empty() and _view.capture_framing() == _auto_framing:
+		_frame_play_area()   # untouched since it was framed: follow the new window
+
+## What the device needs from the layout right now, for tests.
+func layout_profile() -> PhoneLayout.Profile:
+	return _layout
+
+## The on-screen twin of every keyboard shortcut, by shortcut name, for tests. Each is a Button
+## that does what its key does.
+func shortcut_twins() -> Dictionary:
+	var twins: Dictionary = {}
+	var speeds: Dictionary = _hud.speed_buttons()
+	twins["Space"] = speeds[TimeController.PAUSED]
+	twins["1"] = speeds[TimeController.SPEED_1X]
+	twins["2"] = speeds[TimeController.SPEED_2X]
+	twins["3"] = speeds[TimeController.SPEED_4X]
+	twins["F1"] = _pause_menu.buttons()["credits"]
+	twins["F2"] = _pause_menu.buttons()["telemetry"]
+	twins["F3"] = _pause_menu.buttons()["snowpack"]
+	twins["F5"] = _pause_menu.buttons()["save"]
+	twins["F9"] = _pause_menu.buttons()["load"]
+	twins["B"] = _pause_menu.buttons()["tutorial"]
+	twins["M"] = _toolbar.add_crossing_button()
+	twins["I"] = _toolbar.info_button()
+	twins["Enter"] = _hud.build_buttons()[0]
+	twins["Escape"] = _hud.build_buttons()[1]
+	twins["Ctrl+="] = _pause_menu.buttons()["text_larger"]
+	twins["Ctrl+-"] = _pause_menu.buttons()["text_smaller"]
+	twins["Ctrl+0"] = _pause_menu.buttons()["text_reset"]
+	return twins
+
+## The Menu button's action: pause the clock and open the pause menu.
+func _open_pause_menu() -> void:
+	if _pause_menu.is_open or _modal_open():
+		return
+	_speed_before_menu = sim.time_scale
+	sim.time.set_speed(TimeController.PAUSED)
+	_pause_menu.open()
+
+func _on_pause_menu_closed() -> void:
+	sim.time.set_speed(_speed_before_menu)
+
+func _on_hud_build_confirm_pressed() -> void:
+	if _build_mode != null:
+		_confirm_build()
+
+func _on_hud_build_cancel_pressed() -> void:
+	if _build_mode != null:
+		_cancel_build()
+
+## A pause-menu entry. Text size keeps the menu open so the change shows; everything else closes
+## it first, so the clock resumes and the result (a toast, a screen) is what the player sees.
+func _on_pause_menu_action_pressed(action: String) -> void:
+	match action:
+		"text_larger":
+			_apply_text_size_action(GameSettings.TextSizeAction.LARGER)
+			return
+		"text_smaller":
+			_apply_text_size_action(GameSettings.TextSizeAction.SMALLER)
+			return
+		"text_reset":
+			_apply_text_size_action(GameSettings.TextSizeAction.RESET)
+			return
+	_pause_menu.close()
+	match action:
+		"save":
+			_quick_save()
+		"load":
+			_quick_load()
+		"credits":
+			_credits.open()
+		"telemetry":
+			_telemetry.start(randi())
+		"snowpack":
+			_snowpack.start(randi())
+		"tutorial":
+			_enter_build_mode(TUTORIAL_SEGMENT, TUTORIAL_SUB_AREA)
+
 ## The I key and the toolbar's Info button.
 func _open_info_panel() -> void:
 	_info_panel.open()
@@ -581,7 +861,8 @@ func _modal_open() -> bool:
 	return (_credits != null and _credits.is_open) \
 			or (_telemetry != null and _telemetry.is_open) \
 			or (_snowpack != null and _snowpack.is_open) \
-			or (_info_panel != null and _info_panel.is_open)
+			or (_info_panel != null and _info_panel.is_open) \
+			or (_pause_menu != null and _pause_menu.is_open)
 
 func _selection_active() -> bool:
 	return _world_select != null and _world_select.mode != WorldSelectController.Mode.INACTIVE
@@ -600,20 +881,29 @@ func _open_world_select() -> void:
 		layer.add_child(_world_select)
 		add_child(layer)
 		_overlay.attach(_world_select)
-		_world_select.attach_world_camera(_camera, _sub_area_centre_px)
+		_world_select.attach_world_view(_view, _sub_area_tiles)
+		_world_select.attach_corridor_map(CorridorMap.load_file())
 		_world_select.attach_reserved_zones(_hud.top_zone_rects)
 		_world_select.segment_clicked.connect(_try_select_segment)
 		_world_select.attach_hover_picker(_pick_segment_at, _is_dangerous_tile)
 		_world_select.attach_summary_source(_registries()["segments"], _crossings_in_sub_area)
 		_world_select.hover_highlight_changed.connect(_on_hover_highlight_changed)
+		_world_select.attach_touch_router(_route_touch)
 		_confirm_panel = ConfirmPanel.new()
 		_confirm_panel.attach(_world_select)
 		_confirm_panel.attach_reserved_zones(_confirm_panel_reserved_zones)
 		_confirm_panel.confirmed.connect(_on_confirm_panel_confirmed)
 		layer.add_child(_confirm_panel)
+		_world_select.set_layout(_layout)
+		_confirm_panel.set_layout(_layout)
+		if _layout.touch:
+			PhoneLayout.enforce_touch_targets(layer)
 	if _world_select.mode == WorldSelectController.Mode.INACTIVE:
 		_world_select.enter_selection_mode()
-		_log("Crossing location selection — zoom in to pick a road to cross, Escape to exit.")
+		if _layout.touch:
+			_log("Crossing location selection — pinch to zoom in, then tap a road to cross.")
+		else:
+			_log("Crossing location selection — zoom in to pick a road to cross, Escape to exit.")
 
 ## The rectangles the confirm panel stays clear of: the HUD's clock and budget
 ## panels and the map header zone, in screen pixels.
@@ -630,11 +920,11 @@ func _crossings_in_sub_area(sub_area_id: int) -> int:
 			count += 1
 	return count
 
-## World-space centre of a sub-area for the world-select camera. Only the loaded
+## The tiles of a sub-area, for the world-select view to frame. Only the loaded
 ## sub-area exists as a live world — v0.1.0 is Bow Valley only, the one sub-area
 ## that starts unlocked — so every id frames the loaded world.
-func _sub_area_centre_px(_sub_area_id: int) -> Vector2:
-	return WorldRenderer.centre_px(sim.world.all_coords())
+func _sub_area_tiles(_sub_area_id: int) -> Array:
+	return sim.world.all_coords()
 
 func _on_animal_crossed(_crossing_id: String, _species_id: String) -> void:
 	_crossed_pending += 1
@@ -691,6 +981,15 @@ func _sync_calendar() -> void:
 
 func _process(delta: float) -> void:
 	_update_toolbar()
+	if _rig != null:
+		# The camera keys and edge scroll stop under a modal or the map screen.
+		_rig.input_enabled = not _modal_open() and not _selection_active()
+		# A phone has no hovering mouse: its pointer rests at (0, 0), which reads as an edge.
+		_rig.edge_scroll_enabled = not _router.last_input_was_touch and not OS.has_feature("mobile")
+	if _modal_open():
+		_router.reset()   # a modal swallows the release; never long-press under it
+	else:
+		_router.tick(Time.get_ticks_msec())
 	_sync_calendar()
 	_hud.set_milestones_reached(sim.milestones.reached, sim.milestones.capstone_reached)
 	var crossed := _advance_crossing_window(delta)
@@ -702,7 +1001,7 @@ func _process(delta: float) -> void:
 		if _hud:
 			_hud.show_crossing_cue(crossed)
 	if _build_mode != null:
-		_renderer.build_hover = _renderer.coord_at_px(_renderer.get_global_mouse_position())
+		_set_on_renderer(&"build_hover", _view.screen_to_tile(_pointer_position()))
 		_update_build_status_label()
 
 func _log(msg: String) -> void:

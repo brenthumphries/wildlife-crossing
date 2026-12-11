@@ -6,6 +6,8 @@
 ## than re-deriving it.
 extends GutTest
 
+const MECHANICS_WORLD := "res://tests/fixtures/mechanics_world/"  # small hand-built maps + their segments, for rule tests (C51)
+
 var _world: WorldData
 var _graph: ConnectivityGraph
 var _infra: InfrastructureManager
@@ -35,10 +37,10 @@ func _fixture_for_sub_area(sa: int) -> Dictionary:
 	for c in _load_json("res://data/infrastructure.json")["infrastructure"]:
 		ireg[c["crossing_type"]] = c
 	var sreg: Dictionary = {}
-	for s in _load_json("res://data/segments.json")["segments"]:
+	for s in _load_json("res://tests/fixtures/mechanics_world/segments.json")["segments"]:
 		sreg[s["id"]] = s
 	var world := WorldData.new()
-	world.load_from_dict(WorldData.parse_file("res://data/world/sub_area_%d.json" % sa), treg)
+	world.load_from_dict(WorldData.parse_file(MECHANICS_WORLD + "sub_area_%d.json" % sa), treg)
 	var graph := ConnectivityGraph.new()
 	graph.build(world, bg)
 	var infra := InfrastructureManager.new()

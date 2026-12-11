@@ -20,15 +20,18 @@ var sub_area_id: int = 0
 var origin: Vector2i = Vector2i.ZERO
 
 var _grid: Dictionary = {}    # Vector2i -> tile_id (String)
+var _elevation: Dictionary = {} # Vector2i -> int steps (view data; the simulation never reads it)
 var _tiles: Dictionary = {}   # tile_id -> record (from tiles.json)
 var _frozen: Dictionary = {}  # Vector2i -> true: a river tile that is ice this season
 var _flooded: Dictionary = {} # Vector2i -> true: a bank tile under spring flood
+var _order: Dictionary = {}   # Vector2i -> position in all_coords(), built on first use
 
 ## Build the grid from a parsed §12 map dict and a tile registry (id -> record).
 ## Regions are expanded first (in array order), then explicit cells override.
 func load_from_dict(map_data: Dictionary, tile_registry: Dictionary) -> void:
 	_tiles = tile_registry
 	_grid.clear()
+	_elevation.clear()
 	sub_area_id = int(map_data.get("sub_area_id", 0))
 	var o: Array = map_data.get("origin", [0, 0])
 	origin = Vector2i(int(o[0]), int(o[1]))
@@ -39,9 +42,13 @@ func load_from_dict(map_data: Dictionary, tile_registry: Dictionary) -> void:
 			for r in range(int(rect[1]), int(rect[3]) + 1):
 				_grid[Vector2i(q, r)] = tile_id
 	for cell in map_data.get("cells", []):
-		_grid[Vector2i(int(cell["q"]), int(cell["r"]))] = String(cell["tile"])
+		var coord := Vector2i(int(cell["q"]), int(cell["r"]))
+		_grid[coord] = String(cell["tile"])
+		if cell.has("elevation"):
+			_elevation[coord] = int(cell["elevation"])
 	_frozen.clear()
 	_flooded.clear()
+	_order.clear()
 
 ## Parse a §12 world file from disk; returns the parsed dict ({} on failure).
 static func parse_file(path: String) -> Dictionary:
@@ -53,6 +60,11 @@ static func parse_file(path: String) -> Dictionary:
 
 func has_tile(c: Vector2i) -> bool:
 	return _grid.has(c)
+
+## Elevation of `c` in steps (ADR 0023), 0 when the map carries none. View data
+## for the 3D renderer; pathing, patches and mortality must not call this.
+func elevation_at(c: Vector2i) -> int:
+	return _elevation.get(c, 0)
 
 func tile_at(c: Vector2i) -> String:
 	return _grid.get(c, "")
@@ -88,6 +100,25 @@ func all_coords() -> Array:
 
 func tile_count() -> int:
 	return _grid.size()
+
+## The authored coordinates within `radius` hexes of `c`, in all_coords() order —
+## the same list a filter over all_coords() gives, without walking the whole map
+## (C51: per-agent forage goals scanned all 4000 real-map hexes).
+func coords_within(c: Vector2i, radius: int) -> Array:
+	if _order.size() != _grid.size():
+		_order.clear()
+		var i: int = 0
+		for k: Vector2i in _grid:
+			_order[k] = i
+			i += 1
+	var found: Array = []
+	for dq in range(-radius, radius + 1):
+		for dr in range(maxi(-radius, -dq - radius), mini(radius, -dq + radius) + 1):
+			var k := Vector2i(c.x + dq, c.y + dr)
+			if _grid.has(k):
+				found.append(k)
+	found.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return int(_order[a]) < int(_order[b]))
+	return found
 
 # --- seasonal terrain overlay (ADR 0022) -----------------------------------
 
